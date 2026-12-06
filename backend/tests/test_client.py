@@ -1,0 +1,332 @@
+import array
+import json
+import os
+import time
+
+import pyotp
+import pytest
+from fastapi.testclient import TestClient
+
+from app import auth, db
+from app import dropbox as dbx_mod
+from app import sync, versions
+from app.config import Settings
+from app.main import create_app
+from test_sync import FakeDropbox, deleted, entry
+
+PASSWORD = "correct horse battery staple"
+BASE = "https://mixledger.test"
+
+FILES = [
+    entry("/Client/Song One/kick.wav"),
+    entry("/Client/Song One/Mixes/Song One_v1.wav", rev="a1"),
+    entry("/Client/Song One/Mixes/Song One_v2.wav", rev="a2"),
+    entry("/Client/Song Two/vox.wav"),
+    entry("/Client/Mixes/Song Two v1.wav", rev="b1"),  # root-level Mixes folder, matched by song name
+    entry("/Client/Mixes/Unrelated_v1.wav", rev="c1"),  # matches no song: ignored
+]
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(dbx_mod.Dropbox, "get_temporary_link", lambda self, path: "https://dl.dropboxusercontent.com/t/abc")
+    settings = Settings(data_dir=tmp_path, base_url=BASE, cookie_secure=True, master_key=os.urandom(32))
+    app = create_app(settings)
+    with db.open_db(settings.db_path) as conn:
+        secret, _ = auth.create_admin(conn, settings, "david", PASSWORD)
+        conn.execute("INSERT INTO project(name, dropbox_path) VALUES ('Client', '/Client')")
+        conn.execute("INSERT INTO project(name, dropbox_path) VALUES ('Other', '/Other')")
+        conn.execute("INSERT INTO dropbox_connection(id, account_id, display_name, refresh_token_enc) VALUES (1,'a','n',x'00')")
+    admin = TestClient(app, base_url=BASE)
+    res = admin.post("/api/auth/login", json={"username": "david", "password": PASSWORD, "code": pyotp.TOTP(secret).at(int(time.time()))})
+    admin.headers["X-CSRF-Token"] = res.json()["csrf"]
+    return app, settings, admin
+
+
+def sync_project(settings, name, files, deltas=()):
+    fake = FakeDropbox(files, list(deltas))
+    with db.open_db(settings.db_path) as conn:
+        project = conn.execute("SELECT * FROM project WHERE name = ?", (name,)).fetchone()
+        sync.sync_project(conn, fake, project)
+    return fake
+
+
+def new_client(app, admin, project_name="Client", label="Alex", expires_days=None):
+    with db.open_db(app.state.settings.db_path) as conn:
+        pid = conn.execute("SELECT id FROM project WHERE name = ?", (project_name,)).fetchone()[0]
+    r = admin.post(f"/api/projects/{pid}/links", json={"label": label, "expires_days": expires_days})
+    assert r.status_code == 201
+    token = r.json()["url"].rsplit("/", 1)[-1]
+    client = TestClient(app, base_url=BASE)
+    opened = client.get(f"/p/{token}", follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == "/c/"
+    client.headers["X-CSRF-Token"] = client.get("/api/client/me").json()["csrf"]
+    return client, r.json()["id"], token
+
+
+def song_id(settings, name):
+    with db.open_db(settings.db_path) as conn:
+        return conn.execute("SELECT id FROM song WHERE name = ?", (name,)).fetchone()[0]
+
+
+def version_ids(settings, name):
+    with db.open_db(settings.db_path) as conn:
+        return [r[0] for r in conn.execute("SELECT v.id FROM mix_version v JOIN song s ON s.id=v.song_id WHERE s.name=? ORDER BY version_no", (name,))]
+
+
+@pytest.fixture()
+def ready(env):
+    app, settings, admin = env
+    sync_project(settings, "Client", FILES)
+    sync_project(settings, "Other", [entry("/Other/Hidden Song/a.wav"), entry("/Other/Hidden Song/Mixes/Hidden Song_v1.wav")])
+    for name in ("Song One", "Song Two", "Hidden Song"):
+        for vid in version_ids(settings, name):
+            assert admin.post(f"/api/versions/{vid}/publish", json={"published": True}).status_code == 200
+    client, link_id, token = new_client(app, admin)
+    client.post("/api/client/identify", json={"name": "Alex"})
+    return app, settings, admin, client
+
+
+# ---- detection and waveform ------------------------------------------------------------------------------------
+
+
+def test_version_detection(env):
+    _, settings, _ = env
+    sync_project(settings, "Client", FILES)
+    with db.open_db(settings.db_path) as conn:
+        rows = conn.execute("SELECT s.name, v.version_no, v.published FROM mix_version v JOIN song s ON s.id=v.song_id ORDER BY s.name, v.version_no").fetchall()
+    assert [(r[0], r[1], r[2]) for r in rows] == [("Song One", 1, 0), ("Song One", 2, 0), ("Song Two", 1, 0)]
+
+
+def test_removed_file_becomes_unavailable_and_replaced_audio_resets_waveform(env):
+    _, settings, _ = env
+    fake = sync_project(settings, "Client", FILES, deltas=[[deleted("/Client/Song One/Mixes/Song One_v1.wav"), entry("/Client/Song One/Mixes/Song One_v2.wav", rev="NEW")]])
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("UPDATE mix_version SET peaks_json='[0.1]', duration_seconds=3")
+        sync.sync_project(conn, fake, conn.execute("SELECT * FROM project WHERE name='Client'").fetchone())
+        rows = {r["version_no"]: r for r in conn.execute("SELECT v.* FROM mix_version v JOIN song s ON s.id=v.song_id WHERE s.name='Song One'")}
+    assert rows[1]["available"] == 0
+    assert rows[2]["available"] == 1 and rows[2]["peaks_json"] is None
+
+
+def test_compute_peaks_and_worker(env):
+    samples = array.array("h", [0, 16384, -32768, 100] * 500)
+    peaks = versions.compute_peaks(samples, buckets=4)
+    assert len(peaks) == 4 and max(peaks) == 1.0
+    _, settings, _ = env
+    sync_project(settings, "Client", FILES)
+    done = versions.process_pending(settings, decode=lambda url: samples)
+    assert done == 3
+    with db.open_db(settings.db_path) as conn:
+        row = conn.execute("SELECT peaks_json, duration_seconds FROM mix_version LIMIT 1").fetchone()
+    assert len(json.loads(row["peaks_json"])) == 1000 and row["duration_seconds"] == 0.25
+
+
+def test_failed_waveform_is_retried_a_limited_number_of_times(env):
+    _, settings, _ = env
+    sync_project(settings, "Client", FILES)
+
+    def boom(url):
+        raise RuntimeError("bad file")
+
+    for _ in range(5):
+        versions.process_pending(settings, decode=boom)
+    with db.open_db(settings.db_path) as conn:
+        assert conn.execute("SELECT MAX(peaks_attempts) FROM mix_version").fetchone()[0] == versions.MAX_ATTEMPTS
+
+
+# ---- links and sessions ----------------------------------------------------------------------------------------
+
+
+def test_link_token_is_not_stored_in_clear(env):
+    app, settings, admin = env
+    _, _, token = new_client(app, admin)
+    with db.open_db(settings.db_path) as conn:
+        row = conn.execute("SELECT token_hash, token_enc FROM client_link").fetchone()
+    assert token != row["token_hash"] and token.encode() not in row["token_enc"]
+    raw = settings.data_dir.joinpath("mixledger.db").read_bytes()
+    assert token.encode() not in raw
+
+
+def test_invalid_link_and_unauthenticated_access(env):
+    app, _, _ = env
+    anon = TestClient(app, base_url=BASE)
+    assert anon.get("/p/not-a-real-token", follow_redirects=False).status_code == 404
+    for path in ("/api/client/me", "/api/client/songs", "/api/client/songs/1", "/api/client/versions/1/stream"):
+        assert anon.get(path).status_code == 401
+
+
+def test_revoked_and_expired_links_stop_working_immediately(env):
+    app, settings, admin = env
+    client, link_id, token = new_client(app, admin)
+    assert client.get("/api/client/me").status_code == 200
+    admin.post(f"/api/links/{link_id}/revoke")
+    assert client.get("/api/client/me").status_code == 401
+    assert TestClient(app, base_url=BASE).get(f"/p/{token}", follow_redirects=False).status_code == 404
+
+    client2, link2, _ = new_client(app, admin, label="Short")
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("UPDATE client_link SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?", (link2,))
+    assert client2.get("/api/client/me").status_code == 401
+
+
+def test_client_cookie_does_not_open_admin_api(ready):
+    _, _, _, client = ready
+    for path in ("/api/projects", "/api/dashboard", "/api/songs/1", "/api/versions/song/1", "/api/dropbox/status"):
+        assert client.get(path).status_code == 401, path
+
+
+# ---- visibility ------------------------------------------------------------------------------------------------
+
+
+def test_unpublished_versions_and_songs_are_hidden(env):
+    app, settings, admin = env
+    sync_project(settings, "Client", FILES)
+    client, _, _ = new_client(app, admin)
+    assert client.get("/api/client/songs").json() == []
+    sid = song_id(settings, "Song One")
+    assert client.get(f"/api/client/songs/{sid}").status_code == 404
+    vid = version_ids(settings, "Song One")[0]
+    assert client.get(f"/api/client/versions/{vid}/stream").status_code == 404
+    admin.post(f"/api/versions/{vid}/publish", json={"published": True})
+    assert [s["name"] for s in client.get("/api/client/songs").json()] == ["Song One"]
+    versions_ = client.get(f"/api/client/songs/{sid}").json()["versions"]
+    assert [v["version_no"] for v in versions_] == [1]  # v2 still hidden
+
+
+def test_clients_cannot_cross_projects(ready):
+    _, settings, _, client = ready
+    hidden_song = song_id(settings, "Hidden Song")
+    hidden_version = version_ids(settings, "Hidden Song")[0]
+    assert client.get(f"/api/client/songs/{hidden_song}").status_code == 404
+    assert client.get(f"/api/client/versions/{hidden_version}/stream").status_code == 404
+    assert client.get(f"/api/client/versions/{hidden_version}/comments").status_code == 404
+    assert client.post(f"/api/client/versions/{hidden_version}/comments", json={"at": 1, "body": "x"}).status_code == 404
+    assert "Hidden Song" not in json.dumps(client.get("/api/client/songs").json())
+
+
+def test_client_payloads_do_not_leak_internal_data(ready):
+    _, settings, admin, client = ready
+    sid = song_id(settings, "Song One")
+    admin.patch(f"/api/songs/{sid}", json={"notes": "SECRET-PRIVATE-NOTE"})
+    text = json.dumps([client.get("/api/client/songs").json(), client.get(f"/api/client/songs/{sid}").json(), client.get("/api/client/me").json()])
+    for forbidden in ("SECRET-PRIVATE-NOTE", "/Client/", "dropbox_path", "checklist", "kick.wav", "path_lower"):
+        assert forbidden not in text
+
+
+def test_stream_returns_dropbox_link(ready):
+    _, settings, _, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    assert client.get(f"/api/client/versions/{vid}/stream").json()["url"].startswith("https://dl.dropboxusercontent.com/")
+
+
+# ---- comments and decisions ------------------------------------------------------------------------------------
+
+
+def test_comments_need_a_name_csrf_and_same_origin(env):
+    app, settings, admin = env
+    sync_project(settings, "Client", FILES)
+    vid = version_ids(settings, "Song One")[0]
+    admin.post(f"/api/versions/{vid}/publish", json={"published": True})
+    client, _, _ = new_client(app, admin)
+    assert client.post(f"/api/client/versions/{vid}/comments", json={"at": 5, "body": "hi"}).status_code == 409
+    client.post("/api/client/identify", json={"name": "Alex"})
+    assert client.post(f"/api/client/versions/{vid}/comments", json={"at": 5, "body": "hi"}).status_code == 201
+    no_csrf = TestClient(app, base_url=BASE)
+    no_csrf.cookies.update(client.cookies)
+    assert no_csrf.post(f"/api/client/versions/{vid}/comments", json={"at": 5, "body": "hi"}).status_code == 403
+    assert client.post(f"/api/client/versions/{vid}/comments", json={"at": 5, "body": "hi"}, headers={"Origin": "https://evil.example"}).status_code == 403
+
+
+def test_comment_flow_ownership_and_engineer_reply(ready):
+    app, settings, admin, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    cid = client.post(f"/api/client/versions/{vid}/comments", json={"at": 12.5, "body": "More snare <b>please</b>"}).json()["id"]
+    other, _, _ = new_client(app, admin, label="Sam")
+    other.post("/api/client/identify", json={"name": "Sam"})
+    assert other.delete(f"/api/client/comments/{cid}").status_code == 404  # not Sam's comment
+    admin.post("/api/comments", json={"version_id": vid, "parent_id": cid, "body": "Done in v2"})
+    listed = client.get(f"/api/client/versions/{vid}/comments").json()
+    assert [(c["author"], c["engineer"], c["mine"]) for c in listed] == [("Alex", False, True), ("Engineer", True, False)]
+    assert listed[0]["body"] == "More snare <b>please</b>"  # stored verbatim; the UI renders text only
+    assert client.delete(f"/api/client/comments/{cid}").status_code == 200
+
+
+def test_comment_rate_limit(ready):
+    _, settings, _, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    codes = [client.post(f"/api/client/versions/{vid}/comments", json={"at": 1, "body": f"c{i}"}).status_code for i in range(42)]
+    assert codes.count(201) == 40 and codes[-1] == 429
+
+
+def test_approval_applies_to_latest_version_only_and_updates_status(ready):
+    _, settings, admin, client = ready
+    sid = song_id(settings, "Song One")
+    v1, v2 = version_ids(settings, "Song One")
+    assert client.post(f"/api/client/songs/{sid}/approve", json={"version_id": v1}).status_code == 409
+    r = client.post(f"/api/client/songs/{sid}/request-changes", json={"version_id": v2, "note": "Vocals too quiet"})
+    assert r.status_code == 200 and r.json()["state"] == "revision"
+    assert admin.get(f"/api/songs/{sid}").json()["status"] == "revision"
+    assert client.post(f"/api/client/songs/{sid}/approve", json={"version_id": v2}).json()["state"] == "approved"
+    assert admin.get(f"/api/songs/{sid}").json()["status"] == "approved"
+    titles = [n["title"] for n in admin.get("/api/notifications").json()["items"]]
+    assert any("approved Song One" in t for t in titles) and any("requested changes on Song One" in t for t in titles)
+    # Publishing again sends the song back to review.
+    admin.post(f"/api/versions/{v2}/publish", json={"published": True})
+    assert admin.get(f"/api/songs/{sid}").json()["status"] == "in_review"
+
+
+# ---- privacy ---------------------------------------------------------------------------------------------------
+
+
+def test_self_service_erasure(ready):
+    app, settings, admin, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    client.post(f"/api/client/versions/{vid}/comments", json={"at": 1, "body": "mine"})
+    assert client.post("/api/client/forget").status_code == 200
+    assert client.get("/api/client/me").status_code == 401
+    with db.open_db(settings.db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM visitor").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM comment").fetchone()[0] == 0
+
+
+def test_admin_export_and_erase_visitor(ready):
+    _, settings, admin, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    client.post(f"/api/client/versions/{vid}/comments", json={"at": 61, "body": "Nice"})
+    with db.open_db(settings.db_path) as conn:
+        pid = conn.execute("SELECT id FROM project WHERE name='Client'").fetchone()[0]
+    visitors = admin.get(f"/api/projects/{pid}/visitors").json()
+    assert visitors[0]["display_name"] == "Alex" and visitors[0]["comments"] == 1
+    exported = admin.get(f"/api/visitors/{visitors[0]['id']}/export").json()
+    assert exported["comments"][0]["body"] == "Nice" and exported["comments"][0]["song"] == "Song One"
+    assert admin.delete(f"/api/visitors/{visitors[0]['id']}").status_code == 200
+    assert admin.get(f"/api/projects/{pid}/visitors").json() == []
+
+
+def test_privacy_contact_is_public_and_pages_are_served(env):
+    app, _, admin = env
+    admin.put("/api/settings/privacy", json={"contact": "privacy@example.org"})
+    anon = TestClient(app, base_url=BASE)
+    assert anon.get("/api/client/privacy-contact").json()["contact"] == "privacy@example.org"
+    assert "privacy notice" in anon.get("/privacy").text.lower()
+    assert anon.get("/c/").status_code == 200
+
+
+def test_admin_client_management_requires_admin(env):
+    app, _, _ = env
+    anon = TestClient(app, base_url=BASE)
+    for path in ("/api/projects/1/links", "/api/projects/1/visitors", "/api/versions/song/1", "/api/settings/privacy"):
+        assert anon.get(path).status_code == 401, path
+    assert anon.post("/api/versions/1/publish", json={"published": True}).status_code == 401
+
+
+def test_comment_rate_limit_uses_a_rolling_hour(ready):
+    _, settings, _, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    with db.open_db(settings.db_path) as conn:
+        vis = conn.execute("SELECT id FROM visitor").fetchone()[0]
+        for _ in range(45):  # 45 comments written 2 hours ago must not count
+            conn.execute("INSERT INTO comment(version_id, visitor_id, author_name, body, created_at) VALUES (?,?,?,?,?)",
+                         (vid, vis, "Alex", "old", auth.now_iso(-__import__("datetime").timedelta(hours=2))))
+    assert client.post(f"/api/client/versions/{vid}/comments", json={"at": 1, "body": "fresh"}).status_code == 201

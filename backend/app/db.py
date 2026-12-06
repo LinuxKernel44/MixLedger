@@ -140,6 +140,76 @@ MIGRATIONS: list[str] = [
         value TEXT NOT NULL
     );
     """,
+    # 4: client links, visitors, mix versions, comments, approvals
+    """
+    CREATE TABLE client_link (
+        id INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        token_enc BLOB NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        expires_at TEXT,
+        revoked_at TEXT,
+        last_used_at TEXT
+    );
+    CREATE INDEX idx_client_link_project ON client_link(project_id);
+    CREATE TABLE visitor (
+        id INTEGER PRIMARY KEY,
+        link_id INTEGER NOT NULL REFERENCES client_link(id) ON DELETE CASCADE,
+        display_name TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        last_seen_at TEXT
+    );
+    CREATE TABLE client_session (
+        token_hash TEXT PRIMARY KEY,
+        link_id INTEGER NOT NULL REFERENCES client_link(id) ON DELETE CASCADE,
+        visitor_id INTEGER REFERENCES visitor(id) ON DELETE SET NULL,
+        csrf_token TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    );
+    CREATE TABLE mix_version (
+        id INTEGER PRIMARY KEY,
+        song_id INTEGER NOT NULL REFERENCES song(id) ON DELETE CASCADE,
+        path_lower TEXT NOT NULL,
+        path_display TEXT NOT NULL,
+        version_no INTEGER NOT NULL,
+        size INTEGER,
+        rev TEXT,
+        available INTEGER NOT NULL DEFAULT 1,
+        published INTEGER NOT NULL DEFAULT 0,
+        published_at TEXT,
+        duration_seconds REAL,
+        peaks_json TEXT,
+        peaks_attempts INTEGER NOT NULL DEFAULT 0,
+        peaks_error TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        UNIQUE (song_id, path_lower)
+    );
+    CREATE TABLE comment (
+        id INTEGER PRIMARY KEY,
+        version_id INTEGER NOT NULL REFERENCES mix_version(id) ON DELETE CASCADE,
+        visitor_id INTEGER REFERENCES visitor(id) ON DELETE CASCADE,
+        author_name TEXT NOT NULL,
+        is_engineer INTEGER NOT NULL DEFAULT 0,
+        parent_id INTEGER REFERENCES comment(id) ON DELETE CASCADE,
+        at_seconds REAL NOT NULL DEFAULT 0,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        resolved_at TEXT
+    );
+    CREATE INDEX idx_comment_version ON comment(version_id);
+    CREATE TABLE approval (
+        id INTEGER PRIMARY KEY,
+        song_id INTEGER NOT NULL REFERENCES song(id) ON DELETE CASCADE,
+        version_id INTEGER NOT NULL REFERENCES mix_version(id) ON DELETE CASCADE,
+        visitor_id INTEGER NOT NULL REFERENCES visitor(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('approved','changes_requested')),
+        note TEXT NOT NULL DEFAULT '',
+        at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    );
+    """,
 ]
 
 

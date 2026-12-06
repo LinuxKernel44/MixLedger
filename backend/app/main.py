@@ -11,9 +11,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, db, sync
+from . import __version__, auth, client, db, sync, versions
 from .config import Settings, load_settings
+from .routes import admin_client as admin_client_routes
 from .routes import auth as auth_routes
+from .routes import client as client_routes
 from .routes import dropbox as dropbox_routes
 from .routes import projects as project_routes
 from .routes import songs as song_routes
@@ -24,6 +26,7 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "media-src 'self' https://*.dropboxusercontent.com; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
     "Referrer-Policy": "no-referrer",
@@ -59,14 +62,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:  # noqa: BLE001
                 log.exception("Scheduled sync failed")
 
+    def peaks_worker() -> None:
+        """Computes waveforms in its own thread so large downloads never delay change detection."""
+        log = logging.getLogger("mixledger.peaks")
+        while not stop.is_set():
+            versions.wake.wait(600)
+            versions.wake.clear()
+            if stop.is_set():
+                break
+            try:
+                versions.process_pending(settings)
+                with db.open_db(settings.db_path) as conn:
+                    client.purge_expired(conn)
+            except Exception:  # noqa: BLE001
+                log.exception("Waveform run failed")
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        thread = threading.Thread(target=scheduler, name="mixledger-sync", daemon=True)
-        thread.start()
+        for target, name in ((scheduler, "mixledger-sync"), (peaks_worker, "mixledger-peaks")):
+            threading.Thread(target=target, name=name, daemon=True).start()
         wake.set()  # initial sync shortly after start-up
+        versions.wake.set()
         yield
         stop.set()
         wake.set()
+        versions.wake.set()
 
     # No interactive docs or schema in production: smaller attack surface.
     app = FastAPI(
@@ -102,6 +122,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(song_routes.notifications_router, prefix="/api/notifications")
     app.include_router(song_routes.settings_router, prefix="/api/settings")
     app.include_router(song_routes.dashboard_router, prefix="/api/dashboard")
+    app.include_router(admin_client_routes.project_links, prefix="/api/projects")
+    app.include_router(admin_client_routes.links_router, prefix="/api/links")
+    app.include_router(admin_client_routes.visitors_router, prefix="/api/visitors")
+    app.include_router(admin_client_routes.versions_router, prefix="/api/versions")
+    app.include_router(admin_client_routes.comments_router, prefix="/api/comments")
+    app.include_router(admin_client_routes.privacy_router, prefix="/api/settings/privacy")
+    app.include_router(client_routes.api, prefix="/api/client")
+    app.include_router(client_routes.pages)
     app.include_router(project_routes.activity_router, prefix="/api/activity")
 
     static_root = FRONTEND_DIST if (FRONTEND_DIST / "index.html").exists() else STATIC_DIR

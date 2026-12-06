@@ -202,6 +202,10 @@ class Dropbox:
                 return
             result = self.call("files/list_folder/continue", {"cursor": result["cursor"]})
 
+    def get_temporary_link(self, path: str) -> str:
+        """A direct, signed download URL valid for about 4 hours (the client's browser streams from it)."""
+        return self.call("files/get_temporary_link", {"path": path})["link"]
+
     def revoke(self) -> None:
         try:
             self.call("auth/token/revoke", None)

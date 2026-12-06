@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import threading
 
-from . import db, songs
+from . import db, songs, versions
 from .auth import now_iso
 from .config import Settings
 from .dropbox import CursorReset, Dropbox, DropboxError, NotConnected, PathNotFound
@@ -91,6 +91,9 @@ def _after_sync(conn: sqlite3.Connection, project: sqlite3.Row, first_sync: bool
     pid, name = project["id"], project["name"]
     conn.execute("BEGIN")
     created = songs.detect_songs(conn, project)
+    conn.execute("COMMIT")
+    versions.detect_versions(conn, project)  # manages its own transaction
+    conn.execute("BEGIN")
     if not first_sync:
         for song_id, song_name in created:
             songs.notify(conn, "song", f"New song in {name}", song_name, pid, song_id)

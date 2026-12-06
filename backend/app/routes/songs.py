@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -260,7 +261,7 @@ def read_notifications(admin: dict = Depends(require_admin), settings: Settings 
     with db.open_db(settings.db_path) as conn:
         conn.execute("UPDATE notification SET read_at = ? WHERE read_at IS NULL", (now_iso(),))
         # Keep the table small: read notifications older than 30 days are not useful.
-        conn.execute("DELETE FROM notification WHERE read_at IS NOT NULL AND created_at < datetime('now','-30 days')")
+        conn.execute("DELETE FROM notification WHERE read_at IS NOT NULL AND created_at < ?", (now_iso(-timedelta(days=30)),))
     return {"ok": True}
 
 

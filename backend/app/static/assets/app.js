@@ -182,6 +182,7 @@
     const nameInput = el("input", { value: p.name, maxlength: "120" });
     nameInput.addEventListener("change", async () => { if (nameInput.value.trim()) { await api("PATCH", `/api/projects/${id}`, { name: nameInput.value }); flash("Renamed."); } });
     const newSong = el("input", { placeholder: "Add a song manually", maxlength: "120" });
+    const linksBox = el("div", {}), visitorsBox = el("div", {});
     setView(
       link("#/projects", "← Projects"),
       el("h3", {}, el("input", { value: p.name, maxlength: "120", "aria-label": "Project name", onchange: (e) => api("PATCH", `/api/projects/${id}`, { name: e.target.value }).then(() => flash("Renamed.")) })),
@@ -193,8 +194,11 @@
           if (!newSong.value.trim()) return;
           await api("POST", `/api/projects/${id}/songs`, { name: newSong.value }); viewProject(id);
         } }, "Add")),
+      el("h2", {}, "Client links"), linksBox,
+      el("h2", {}, "Visitors"), visitorsBox,
       el("h2", {}, "Project notes"), notes,
     );
+    loadLinks(id, linksBox, visitorsBox);
   }
 
   // ---------------------------------------------------------------- song detail
@@ -219,6 +223,8 @@
       el("button", { class: "ghost small", onclick: async () => { await api("DELETE", `/api/checklist/${c.id}`); s.checklist = s.checklist.filter((x) => x !== c); paintChecklist(); } }, "×"))));
     paintChecklist();
     const newItem = el("input", { placeholder: "Add a checklist item", maxlength: "120" });
+    const versionsBox = el("div", {});
+    loadVersions(id, versionsBox);
 
     const notes = el("textarea", { maxlength: "20000", placeholder: "Private notes: plugin chains, ideas, client quirks (never visible to clients)" }, s.notes);
     notes.addEventListener("blur", () => patch({ notes: notes.value }, "Notes saved."));
@@ -240,6 +246,7 @@
         if (!newItem.value.trim()) return;
         await api("POST", `/api/songs/${id}/checklist`, { label: newItem.value }); viewSong(id);
       } }, "Add")),
+      el("h2", {}, "Mix versions"), versionsBox,
       el("h2", {}, "Private notes"), notes,
       fileGroup("audio", "Audio files"), fileGroup("session", "Session files"), fileGroup("other", "Other files"),
       el("h2", {}, "Recent changes"),
@@ -255,6 +262,86 @@
         } }, "Delete (manual songs only)")),
     );
   }
+
+  // ---------------------------------------------------------------- client links and visitors
+  async function loadLinks(projectId, linksBox, visitorsBox) {
+    const [{ data: links }, { data: visitors }] = await Promise.all([
+      api("GET", `/api/projects/${projectId}/links`), api("GET", `/api/projects/${projectId}/visitors`)]);
+    const label = el("input", { placeholder: "Who is this link for? (e.g. Alex)", maxlength: "80" });
+    const expiry = el("select", {}, [["", "Never expires"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"]].map(([v, t]) => el("option", { value: v }, t)));
+    const created = el("p", { class: "meta" });
+    const state = (l) => (l.revoked ? "revoked" : l.expired ? "expired" : "active");
+    linksBox.replaceChildren(
+      el("ul", { class: "list" }, links.length ? links.map((l) => el("li", {},
+        el("span", { class: "name" }, el("strong", {}, l.label), el("br"),
+          el("span", { class: "meta" }, `${state(l)} · ${l.visitors} visitor(s) · last used ${l.last_used_at ? ago(l.last_used_at) : "never"}${l.expires_at ? ` · expires ${l.expires_at.slice(0, 10)}` : ""}`)),
+        el("span", { class: "actions" },
+          state(l) === "active" ? el("button", { class: "ghost small", onclick: async () => { await navigator.clipboard.writeText(l.url); flash("Link copied."); } }, "Copy link") : null,
+          state(l) === "active" ? el("button", { class: "ghost small", onclick: async () => { if (!confirm("Turn this link off? Anyone using it loses access immediately.")) return; await api("POST", `/api/links/${l.id}/revoke`); loadLinks(projectId, linksBox, visitorsBox); } }, "Turn off") : null,
+          el("button", { class: "ghost small", onclick: async () => { if (!confirm("Delete this link AND the names, comments and approvals of everyone who used it?")) return; await api("DELETE", `/api/links/${l.id}`); loadLinks(projectId, linksBox, visitorsBox); } }, "Delete"))))
+        : [el("li", {}, el("span", { class: "muted" }, "No links yet. Create one for each person you want to invite."))]),
+      el("div", { class: "row" }, label, expiry, el("button", { class: "small", onclick: async () => {
+        if (!label.value.trim()) return;
+        const r = await api("POST", `/api/projects/${projectId}/links`, { label: label.value, expires_days: expiry.value ? Number(expiry.value) : null });
+        if (!r.ok) { flash("Could not create the link."); return; }
+        await navigator.clipboard.writeText(r.data.url).catch(() => {});
+        flash("Link created and copied to your clipboard.");
+        loadLinks(projectId, linksBox, visitorsBox);
+      } }, "Create link")), created);
+    visitorsBox.replaceChildren(el("ul", { class: "list" }, visitors.length ? visitors.map((v) => el("li", {},
+      el("span", { class: "name" }, el("strong", {}, v.display_name), el("br"), el("span", { class: "meta" }, `via ${v.link} · ${v.comments} comment(s) · seen ${ago(v.last_seen_at)}`)),
+      el("span", { class: "actions" },
+        el("button", { class: "ghost small", onclick: async () => {
+          const r = await api("GET", `/api/visitors/${v.id}/export`);
+          const url = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
+          const a = el("a", { href: url, download: `visitor-${v.id}.json` }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        } }, "Export data"),
+        el("button", { class: "ghost small", onclick: async () => { if (!confirm(`Erase ${v.display_name}'s name, comments and approvals?`)) return; await api("DELETE", `/api/visitors/${v.id}`); loadLinks(projectId, linksBox, visitorsBox); } }, "Erase")))) 
+      : [el("li", {}, el("span", { class: "muted" }, "Nobody has opened a link yet."))]));
+  }
+
+  // ---------------------------------------------------------------- mix versions and feedback
+  async function loadVersions(songId, box) {
+    const { data } = await api("GET", `/api/versions/song/${songId}`);
+    if (!data.length) {
+      box.replaceChildren(el("p", { class: "muted" }, "No mixes detected. Put exports in a “Mixes” folder inside the song folder, named like SongName_v1.wav."));
+      return;
+    }
+    const refresh = () => loadVersions(songId, box);
+    box.replaceChildren(...data.map((v) => {
+      const top = v.comments.filter((c) => !c.parent_id);
+      const thread = (c) => el("div", { class: `cmt ${c.parent_id ? "reply" : ""} ${c.resolved ? "resolved" : ""}` },
+        el("div", { class: "head" }, c.parent_id ? null : el("span", {}, fmt(c.at)), el("strong", {}, c.author), el("span", {}, ago(c.created_at)),
+          c.parent_id ? null : el("button", { class: "ghost small", onclick: async () => { await api("PATCH", `/api/comments/${c.id}`, { resolved: !c.resolved }); refresh(); } }, c.resolved ? "Reopen" : "Mark done"),
+          el("button", { class: "ghost small", onclick: async () => { if (confirm("Delete this comment?")) { await api("DELETE", `/api/comments/${c.id}`); refresh(); } } }, "Delete")),
+        el("div", { class: "body" }, c.body));
+      const reply = (c) => {
+        const input = el("input", { placeholder: "Reply…", maxlength: "2000" });
+        return el("div", { class: "row" }, input, el("button", { class: "ghost small", onclick: async () => {
+          if (!input.value.trim()) return;
+          await api("POST", "/api/comments", { version_id: v.id, parent_id: c.id, body: input.value }); refresh();
+        } }, "Reply"));
+      };
+      return el("div", { class: "tile" },
+        el("div", { class: "row" },
+          el("strong", {}, `v${v.version_no}`), el("span", { class: "name" }, v.file),
+          v.available ? null : el("span", { class: "err" }, "(file removed from Dropbox)"),
+          el("span", { class: "meta" }, `${bytes(v.size)}${v.duration ? ` · ${fmt(v.duration)}` : ""} · waveform ${v.waveform}`),
+          el("span", { class: "spacer" }),
+          v.published ? pill_("Sent to client", "in_review") : el("span", { class: "meta" }, "Hidden from clients"),
+          el("button", { class: v.published ? "ghost small" : "small", disabled: !v.available && !v.published, onclick: async () => {
+            const msg = v.published ? "Hide this version from clients?" : "Send this version to clients? The song moves to “In review”.";
+            if (!confirm(msg)) return;
+            const x = await api("POST", `/api/versions/${v.id}/publish`, { published: !v.published });
+            flash(x.ok ? (v.published ? "Version hidden." : "Version sent to clients.") : (x.data && x.data.detail) || "Could not update.");
+            refresh();
+          } }, v.published ? "Unpublish" : "Send to client")),
+        v.approvals.map((a) => el("p", { class: "meta" }, `${a.kind === "approved" ? "✔ Approved" : "↩ Changes requested"} by ${a.display_name} · ${ago(a.at)}${a.note ? ` — ${a.note}` : ""}`)),
+        top.length ? top.flatMap((c) => [thread(c), ...v.comments.filter((x) => x.parent_id === c.id).map(thread), reply(c)]) : [el("p", { class: "meta" }, "No feedback yet.")]);
+    }));
+  }
+  const pill_ = (text, state) => el("span", { class: `pill ${state}` }, text);
+  const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
   // ---------------------------------------------------------------- notifications
   async function viewNotifications() {
@@ -275,7 +362,15 @@
     loading();
     const [{ data: tpl }, { data: dbx }] = await Promise.all([api("GET", "/api/settings/checklist-template"), api("GET", "/api/dropbox/status")]);
     const area = el("textarea", {}, tpl.items.join("\n"));
+    const { data: priv } = await api("GET", "/api/settings/privacy");
+    const contact = el("input", { value: priv.contact, maxlength: "200", placeholder: "Contact email or address for privacy requests" });
     setView(
+      el("h2", {}, "Privacy contact"),
+      el("p", { class: "meta" }, "Shown to clients on the privacy page. Have the privacy notice text reviewed before relying on it (it is a template, not legal advice)."),
+      contact, el("button", { onclick: async () => {
+        const x = await api("PUT", "/api/settings/privacy", { contact: contact.value });
+        flash(x.ok ? "Privacy contact saved." : "Could not save.");
+      } }, "Save contact"),
       el("h2", {}, "Default checklist"),
       el("p", { class: "meta" }, "One item per line. Applied to songs detected from now on; existing songs keep their own checklist."),
       area, el("button", { onclick: async () => {

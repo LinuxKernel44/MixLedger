@@ -1,0 +1,265 @@
+"""Admin endpoints for client links, visitors, mix versions and comments."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from .. import client as client_mod
+from .. import db, versions
+from ..auth import now_iso
+from ..config import Settings
+from .auth import get_settings, require_admin
+
+links_router = APIRouter()  # mounted under /api/projects (list/create) and /api/links
+project_links = APIRouter()
+visitors_router = APIRouter()
+versions_router = APIRouter()
+comments_router = APIRouter()
+privacy_router = APIRouter()
+
+
+def _project_or_404(conn, project_id: int):
+    if not conn.execute("SELECT 1 FROM project WHERE id = ?", (project_id,)).fetchone():
+        raise HTTPException(404, "Project not found.")
+
+
+# ---- links -----------------------------------------------------------------------------------------------------
+
+
+@project_links.get("/{project_id}/links")
+def list_links(project_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        _project_or_404(conn, project_id)
+        rows = conn.execute(
+            """SELECT l.*, (SELECT COUNT(*) FROM visitor v WHERE v.link_id = l.id) AS visitors
+               FROM client_link l WHERE project_id = ? ORDER BY created_at DESC""",
+            (project_id,),
+        ).fetchall()
+        now = now_iso()
+        return [
+            {
+                "id": r["id"],
+                "label": r["label"],
+                "url": client_mod.link_url(settings, r["token_enc"]),
+                "created_at": r["created_at"],
+                "expires_at": r["expires_at"],
+                "revoked": r["revoked_at"] is not None,
+                "expired": r["expires_at"] is not None and r["expires_at"] <= now,
+                "last_used_at": r["last_used_at"],
+                "visitors": r["visitors"],
+            }
+            for r in rows
+        ]
+
+
+class NewLink(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    expires_days: int | None = Field(None, ge=1, le=365)
+
+
+@project_links.post("/{project_id}/links", status_code=201)
+def create_link(
+    project_id: int, body: NewLink, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)
+):
+    with db.open_db(settings.db_path) as conn:
+        _project_or_404(conn, project_id)
+        link_id, token = client_mod.create_link(conn, settings, project_id, body.label.strip(), body.expires_days)
+    return {"id": link_id, "url": f"{settings.base_url}/p/{token}"}
+
+
+@links_router.post("/{link_id}/revoke")
+def revoke_link(link_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        cur = conn.execute("UPDATE client_link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", (now_iso(), link_id))
+        conn.execute("DELETE FROM client_session WHERE link_id = ?", (link_id,))
+        if cur.rowcount:
+            conn.execute("INSERT INTO audit_log(actor, action, detail) VALUES ('admin','link.revoked',?)", (str(link_id),))
+    return {"ok": True}
+
+
+@links_router.delete("/{link_id}")
+def delete_link(link_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    """Deletes the link AND its visitors' data (names, comments, approvals)."""
+    with db.open_db(settings.db_path) as conn:
+        cur = conn.execute("DELETE FROM client_link WHERE id = ?", (link_id,))
+        if cur.rowcount:
+            conn.execute("INSERT INTO audit_log(actor, action, detail) VALUES ('admin','link.deleted',?)", (str(link_id),))
+    if not cur.rowcount:
+        raise HTTPException(404, "Link not found.")
+    return {"ok": True}
+
+
+# ---- visitors (GDPR access and erasure) ------------------------------------------------------------------------
+
+
+@project_links.get("/{project_id}/visitors")
+def list_visitors(project_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        _project_or_404(conn, project_id)
+        rows = conn.execute(
+            """SELECT v.id, v.display_name, v.created_at, v.last_seen_at, l.label AS link,
+                      (SELECT COUNT(*) FROM comment c WHERE c.visitor_id = v.id) AS comments
+               FROM visitor v JOIN client_link l ON l.id = v.link_id WHERE l.project_id = ? ORDER BY v.created_at""",
+            (project_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@visitors_router.get("/{visitor_id}/export")
+def export_visitor(visitor_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        if not conn.execute("SELECT 1 FROM visitor WHERE id = ?", (visitor_id,)).fetchone():
+            raise HTTPException(404, "Visitor not found.")
+        return client_mod.export_visitor(conn, visitor_id)
+
+
+@visitors_router.delete("/{visitor_id}")
+def delete_visitor(visitor_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        if not conn.execute("SELECT 1 FROM visitor WHERE id = ?", (visitor_id,)).fetchone():
+            raise HTTPException(404, "Visitor not found.")
+        client_mod.forget_visitor(conn, visitor_id)
+        conn.execute("INSERT INTO audit_log(actor, action) VALUES ('admin','visitor.erased')")
+    return {"ok": True}
+
+
+# ---- versions --------------------------------------------------------------------------------------------------
+
+
+@versions_router.get("/song/{song_id}")
+def song_versions(song_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        if not conn.execute("SELECT 1 FROM song WHERE id = ?", (song_id,)).fetchone():
+            raise HTTPException(404, "Song not found.")
+        out = []
+        for v in conn.execute("SELECT * FROM mix_version WHERE song_id = ? ORDER BY version_no, id", (song_id,)):
+            comments = conn.execute("SELECT * FROM comment WHERE version_id = ? ORDER BY at_seconds, id", (v["id"],)).fetchall()
+            approvals = conn.execute(
+                """SELECT a.kind, a.note, a.at, vis.display_name FROM approval a
+                   JOIN visitor vis ON vis.id = a.visitor_id WHERE a.version_id = ? ORDER BY a.at""",
+                (v["id"],),
+            ).fetchall()
+            out.append(
+                {
+                    "id": v["id"],
+                    "version_no": v["version_no"],
+                    "file": v["path_display"].rsplit("/", 1)[-1],
+                    "size": v["size"],
+                    "available": bool(v["available"]),
+                    "published": bool(v["published"]),
+                    "published_at": v["published_at"],
+                    "duration": v["duration_seconds"],
+                    "waveform": "ready" if v["peaks_json"] else ("failed" if v["peaks_attempts"] >= versions.MAX_ATTEMPTS else "pending"),
+                    "comments": [
+                        {
+                            "id": c["id"], "author": c["author_name"], "engineer": bool(c["is_engineer"]), "parent_id": c["parent_id"],
+                            "at": c["at_seconds"], "body": c["body"], "created_at": c["created_at"], "resolved": c["resolved_at"] is not None,
+                        }
+                        for c in comments
+                    ],
+                    "approvals": [dict(a) for a in approvals],
+                }
+            )
+    return out
+
+
+class PublishBody(BaseModel):
+    published: bool
+
+
+@versions_router.post("/{version_id}/publish")
+def publish(version_id: int, body: PublishBody, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        v = conn.execute("SELECT * FROM mix_version WHERE id = ?", (version_id,)).fetchone()
+        if not v:
+            raise HTTPException(404, "Version not found.")
+        if body.published and not v["available"]:
+            raise HTTPException(409, "This file is no longer in Dropbox.")
+        conn.execute("BEGIN")
+        conn.execute(
+            "UPDATE mix_version SET published = ?, published_at = ? WHERE id = ?",
+            (int(body.published), now_iso() if body.published else None, version_id),
+        )
+        if body.published:
+            # Sending a new mix to the client puts the song back in review.
+            conn.execute(
+                "UPDATE song SET status = 'in_review', status_changed_at = ? WHERE id = ? AND status != 'in_review'",
+                (now_iso(), v["song_id"]),
+            )
+        conn.execute("COMMIT")
+    if body.published:
+        versions.wake.set()
+    return {"ok": True}
+
+
+# ---- comments --------------------------------------------------------------------------------------------------
+
+
+class Reply(BaseModel):
+    version_id: int
+    parent_id: int | None = None
+    at: float = Field(0, ge=0, le=86400)
+    body: str = Field(min_length=1, max_length=2000)
+
+
+@comments_router.post("", status_code=201)
+def engineer_comment(body: Reply, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        if not conn.execute("SELECT 1 FROM mix_version WHERE id = ?", (body.version_id,)).fetchone():
+            raise HTTPException(404, "Version not found.")
+        at = body.at
+        if body.parent_id is not None:
+            parent = conn.execute("SELECT version_id, at_seconds FROM comment WHERE id = ?", (body.parent_id,)).fetchone()
+            if not parent or parent["version_id"] != body.version_id:
+                raise HTTPException(404, "Comment not found.")
+            at = parent["at_seconds"]
+        cur = conn.execute(
+            "INSERT INTO comment(version_id, visitor_id, author_name, is_engineer, parent_id, at_seconds, body) VALUES (?,?,?,?,?,?,?)",
+            (body.version_id, None, "Engineer", 1, body.parent_id, at, body.body.strip()),
+        )
+    return {"id": cur.lastrowid}
+
+
+class ResolveBody(BaseModel):
+    resolved: bool
+
+
+@comments_router.patch("/{comment_id}")
+def resolve_comment(comment_id: int, body: ResolveBody, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        cur = conn.execute("UPDATE comment SET resolved_at = ? WHERE id = ?", (now_iso() if body.resolved else None, comment_id))
+    if not cur.rowcount:
+        raise HTTPException(404, "Comment not found.")
+    return {"ok": True}
+
+
+@comments_router.delete("/{comment_id}")
+def delete_comment(comment_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("DELETE FROM comment WHERE id = ?", (comment_id,))
+    return {"ok": True}
+
+
+# ---- privacy contact -------------------------------------------------------------------------------------------
+
+
+class PrivacyBody(BaseModel):
+    contact: str = Field(max_length=200)
+
+
+@privacy_router.get("")
+def get_privacy(admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        row = conn.execute("SELECT value FROM app_setting WHERE key = 'privacy_contact'").fetchone()
+    return {"contact": row["value"] if row else ""}
+
+
+@privacy_router.put("")
+def put_privacy(body: PrivacyBody, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    with db.open_db(settings.db_path) as conn:
+        conn.execute(
+            "INSERT INTO app_setting(key, value) VALUES ('privacy_contact', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (body.contact.strip(),),
+        )
+    return {"contact": body.contact.strip()}
