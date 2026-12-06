@@ -16,6 +16,7 @@ from .config import Settings, load_settings
 from .routes import auth as auth_routes
 from .routes import dropbox as dropbox_routes
 from .routes import projects as project_routes
+from .routes import songs as song_routes
 
 STATIC_DIR = Path(__file__).parent / "static"
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -95,6 +96,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_routes.router, prefix="/api/auth")
     app.include_router(dropbox_routes.router, prefix="/api/dropbox")
     app.include_router(project_routes.router, prefix="/api/projects")
+    app.include_router(song_routes.project_extra, prefix="/api/projects")
+    app.include_router(song_routes.songs_router, prefix="/api/songs")
+    app.include_router(song_routes.checklist_router, prefix="/api/checklist")
+    app.include_router(song_routes.notifications_router, prefix="/api/notifications")
+    app.include_router(song_routes.settings_router, prefix="/api/settings")
+    app.include_router(song_routes.dashboard_router, prefix="/api/dashboard")
     app.include_router(project_routes.activity_router, prefix="/api/activity")
 
     static_root = FRONTEND_DIST if (FRONTEND_DIST / "index.html").exists() else STATIC_DIR

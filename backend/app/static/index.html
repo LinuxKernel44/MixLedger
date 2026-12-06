@@ -8,45 +8,31 @@
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-  <main id="main">
+  <section id="signin" class="card narrow" hidden>
     <h1>Mix<span>Ledger</span></h1>
-    <section id="signin" hidden>
-      <form id="login-form" autocomplete="on">
-        <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
-        <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
-        <label>Authenticator or recovery code <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="32"></label>
-        <button type="submit">Sign in</button>
-        <p id="error" role="alert"></p>
-      </form>
-    </section>
-    <section id="home" hidden>
-      <header class="bar">
-        <span>Signed in as <strong id="who"></strong></span>
-        <button id="logout" type="button" class="ghost">Sign out</button>
-      </header>
-      <p id="flash" role="status"></p>
+    <form id="login-form" autocomplete="on">
+      <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+      <label>Authenticator or recovery code <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="32"></label>
+      <button type="submit">Sign in</button>
+      <p id="error" role="alert"></p>
+    </form>
+  </section>
 
-      <h2>Dropbox</h2>
-      <div id="dropbox-box"></div>
-
-      <div id="projects-section" hidden>
-        <h2>Projects</h2>
-        <ul id="projects" class="list"></ul>
-        <button id="add-project" type="button" class="ghost">Add a shared folder</button>
-        <div id="picker" hidden>
-          <p class="muted">Pick the client's shared folder: <code id="picker-path">/</code></p>
-          <ul id="picker-list" class="list"></ul>
-          <button id="picker-up" type="button" class="ghost">Up</button>
-          <button id="picker-choose" type="button">Watch this folder</button>
-          <button id="picker-cancel" type="button" class="ghost">Cancel</button>
-        </div>
-
-        <h2>Activity</h2>
-        <button id="mark-seen" type="button" class="ghost">Mark all as seen</button>
-        <ul id="activity" class="list"></ul>
-      </div>
-    </section>
-  </main>
+  <div id="app" hidden>
+    <nav class="nav">
+      <a class="brand" href="#/">Mix<span>Ledger</span></a>
+      <a href="#/" data-nav="dashboard">Dashboard</a>
+      <a href="#/projects" data-nav="projects">Projects</a>
+      <a href="#/notifications" data-nav="notifications">Notifications <b id="badge" class="badge" hidden></b></a>
+      <a href="#/settings" data-nav="settings">Settings</a>
+      <span class="spacer"></span>
+      <span class="muted" id="who"></span>
+      <button id="logout" type="button" class="ghost small">Sign out</button>
+    </nav>
+    <p id="flash" role="status"></p>
+    <main id="view"></main>
+  </div>
   <script src="/assets/app.js"></script>
 </body>
 </html>

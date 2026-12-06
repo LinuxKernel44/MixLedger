@@ -1,18 +1,22 @@
 "use strict";
-(async () => {
+(() => {
   const $ = (id) => document.getElementById(id);
+  const STATUS = { to_mix: "To mix", mixing: "Mixing", in_review: "In review", revision: "Revision", approved: "Approved" };
   let csrf = "";
   let pickerPath = "";
 
-  // All dynamic text goes through textContent; never innerHTML (file names come from third parties).
+  // All dynamic text goes through textContent / append(string); never innerHTML (names come from third parties).
   function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
+      if (v === false || v == null) continue;
       if (k === "class") node.className = v;
       else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else if (k === "value") node.value = v;
+      else if (k === "checked" || k === "disabled") node[k] = Boolean(v);
       else node.setAttribute(k, v);
     }
-    for (const c of children) node.append(c);
+    for (const c of children.flat()) if (c != null && c !== false) node.append(c);
     return node;
   }
 
@@ -26,10 +30,16 @@
     const res = await fetch(path, opts);
     let data = null;
     try { data = await res.json(); } catch (_) { /* empty body */ }
+    if (res.status === 401 && path !== "/api/auth/me") { showSignin(); }
     return { ok: res.ok, status: res.status, data };
   }
 
-  function flash(message) { $("flash").textContent = message || ""; }
+  let flashTimer;
+  function flash(message) {
+    $("flash").textContent = message || "";
+    clearTimeout(flashTimer);
+    if (message) flashTimer = setTimeout(() => { $("flash").textContent = ""; }, 6000);
+  }
 
   function ago(iso) {
     if (!iso) return "never";
@@ -48,150 +58,302 @@
     return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
   }
 
-  async function loadDropbox() {
-    const { data } = await api("GET", "/api/dropbox/status");
-    const box = $("dropbox-box");
-    box.replaceChildren();
-    $("projects-section").hidden = !data.connected;
-    if (!data.configured) {
+  const pill = (status) => el("span", { class: `pill ${status}` }, STATUS[status] || status);
+  const link = (href, ...kids) => el("a", { href }, ...kids);
+  const setView = (...nodes) => $("view").replaceChildren(...nodes);
+  const loading = () => setView(el("p", { class: "muted" }, "Loading…"));
+
+  function statusBar(counts) {
+    const total = ["to_mix", "mixing", "in_review", "revision", "approved"].reduce((a, k) => a + (counts[k] || 0), 0);
+    const bar = el("div", { class: "bar" });
+    for (const k of ["approved", "in_review", "revision", "mixing", "to_mix"]) {
+      if (!counts[k]) continue;
+      const seg = el("i", { class: k, title: `${STATUS[k]}: ${counts[k]}` });
+      seg.style.width = `${(counts[k] / total) * 100}%`; // CSSOM is allowed by the CSP; a style attribute is not
+      bar.append(seg);
+    }
+    return bar;
+  }
+
+  // ---------------------------------------------------------------- dashboard
+  async function viewDashboard() {
+    loading();
+    const { data: d } = await api("GET", "/api/dashboard");
+    if (!d) return;
+    const changes = d.changes.length
+      ? d.changes.map((c) => el("a", { class: "tile", href: `#/project/${c.project_id}` },
+          el("strong", {}, c.project), el("br"),
+          el("span", { class: "meta" }, `${c.added} new · ${c.modified} modified · ${c.deleted} removed · ${ago(c.latest)}`)))
+      : [el("p", { class: "muted" }, "Nothing new since your last visit.")];
+    const songTile = (s, extra) => el("a", { class: "tile", href: `#/song/${s.id}` },
+      el("div", { class: "row" }, el("strong", {}, s.name), s.status ? pill(s.status) : null),
+      el("span", { class: "meta" }, `${s.project} · ${extra}`));
+    setView(
+      el("div", { class: "row" }, el("h2", {}, "Changed since your last visit"), d.changes.length
+        ? el("button", { class: "ghost small", onclick: async () => { await api("POST", "/api/activity/seen"); viewDashboard(); refreshBadge(); } }, "Mark all as seen") : null),
+      el("div", { class: "grid" }, changes),
+      el("h2", {}, "Next up"),
+      el("div", { class: "grid" }, d.next_up.length ? d.next_up.map((s) => songTile(s, `since ${ago(s.status_changed_at)}`)) : [el("p", { class: "muted" }, "No songs waiting for you.")]),
+      el("h2", {}, "Awaiting client"),
+      el("div", { class: "grid" }, d.awaiting_client.length ? d.awaiting_client.map((s) => songTile(s, `sent ${ago(s.status_changed_at)}`)) : [el("p", { class: "muted" }, "Nothing is waiting on a client.")]),
+      el("h2", {}, "Progress"),
+      el("div", { class: "grid" }, d.progress.length ? d.progress.map((p) => el("a", { class: "tile", href: `#/project/${p.id}` },
+        el("strong", {}, p.name), statusBar(p),
+        el("span", { class: "meta" }, `${p.approved}/${p.songs} approved`))) : [el("p", { class: "muted" }, "Add a project to get started.")]),
+    );
+  }
+
+  // ---------------------------------------------------------------- projects
+  async function viewProjects() {
+    loading();
+    const { data: dbx } = await api("GET", "/api/dropbox/status");
+    const box = el("div", {});
+    if (!dbx.configured) {
       box.append(el("p", { class: "err" }, "Dropbox app credentials are not configured on the server."));
-    } else if (data.connected) {
-      box.append(
-        el("p", {}, `Connected as ${data.account}. `),
-        el("button", { class: "ghost small", onclick: disconnect }, "Disconnect"),
-      );
+    } else if (dbx.connected) {
+      box.append(el("p", { class: "meta" }, `Dropbox connected as ${dbx.account}.`));
     } else {
-      if (data.needs_reauth) box.append(el("p", { class: "err" }, "Dropbox access expired or was revoked."));
-      box.append(el("button", { onclick: connect }, data.needs_reauth ? "Reconnect Dropbox" : "Connect Dropbox"));
+      if (dbx.needs_reauth) box.append(el("p", { class: "err" }, "Dropbox access expired or was revoked."));
+      box.append(el("button", { onclick: async () => {
+        const r = await api("POST", "/api/dropbox/connect");
+        if (r.ok) window.location.href = r.data.url; else flash("Could not start the Dropbox connection.");
+      } }, dbx.needs_reauth ? "Reconnect Dropbox" : "Connect Dropbox"));
     }
-    if (data.connected) { await loadProjects(); await loadActivity(); }
-  }
-
-  async function connect() {
-    const { ok, data } = await api("POST", "/api/dropbox/connect");
-    if (ok) window.location.href = data.url;
-    else flash("Could not start the Dropbox connection.");
-  }
-
-  async function disconnect() {
-    if (!confirm("Disconnect Dropbox? Watching stops; nothing is deleted in Dropbox.")) return;
-    await api("POST", "/api/dropbox/disconnect");
-    await loadDropbox();
-  }
-
-  async function loadProjects() {
-    const { data } = await api("GET", "/api/projects");
-    const list = $("projects");
-    list.replaceChildren();
-    if (!data.length) list.append(el("li", {}, el("span", { class: "muted" }, "No projects yet.")));
-    for (const p of data) {
-      const status = p.last_error
-        ? el("span", { class: "meta err" }, p.last_error)
-        : el("span", { class: "meta" }, p.baselined ? `${p.file_count} files, synced ${ago(p.last_synced_at)}` : "First sync pending…");
-      list.append(
-        el("li", { class: p.unseen ? "unseen" : "" },
-          el("span", { class: "name" }, el("strong", {}, p.name), el("br"), el("span", { class: "meta" }, p.dropbox_path), el("br"), status),
+    const list = el("ul", { class: "list" });
+    const picker = el("div", { hidden: true });
+    const view = [el("h2", {}, "Dropbox"), box];
+    if (dbx.connected) {
+      const { data: projects } = await api("GET", "/api/projects");
+      if (!projects.length) list.append(el("li", {}, el("span", { class: "muted" }, "No projects yet.")));
+      for (const p of projects) {
+        const status = p.last_error ? el("span", { class: "meta err" }, p.last_error)
+          : el("span", { class: "meta" }, p.baselined ? `${p.file_count} files · synced ${ago(p.last_synced_at)}` : "First sync pending…");
+        list.append(el("li", { class: p.unseen ? "unseen" : "" },
+          el("span", { class: "name" }, link(`#/project/${p.id}`, el("strong", {}, p.name)), el("br"), el("span", { class: "meta" }, p.dropbox_path), el("br"), status),
           el("span", { class: "actions" },
-            el("button", { class: "ghost small", onclick: async () => { await api("POST", `/api/projects/${p.id}/sync`); flash("Sync queued."); setTimeout(loadDropbox, 4000); } }, "Sync"),
+            el("button", { class: "ghost small", onclick: async () => { await api("POST", `/api/projects/${p.id}/sync`); flash("Sync queued."); setTimeout(viewProjects, 4000); } }, "Sync"),
             el("button", { class: "ghost small", onclick: async () => {
-              if (!confirm(`Stop watching "${p.name}"? Its history in MixLedger is deleted. Dropbox is untouched.`)) return;
-              await api("DELETE", `/api/projects/${p.id}`); await loadDropbox();
-            } }, "Remove"),
-          )),
-      );
-    }
-  }
-
-  async function loadActivity() {
-    const { data } = await api("GET", "/api/activity?limit=100");
-    const list = $("activity");
-    list.replaceChildren();
-    if (!data.length) list.append(el("li", {}, el("span", { class: "muted" }, "No changes detected yet.")));
-    for (const e of data) {
-      list.append(
-        el("li", { class: e.unseen ? "unseen" : "" },
-          el("span", { class: "name" },
-            el("span", { class: `tag ${e.kind}` }, e.kind), e.path_display, el("br"),
-            el("span", { class: "meta" }, `${e.project} · ${bytes(e.size)}`)),
-          el("span", { class: "meta" }, ago(e.at))),
-      );
-    }
-  }
-
-  async function openPicker(path) {
-    const { ok, data } = await api("GET", `/api/dropbox/folders?path=${encodeURIComponent(path)}`);
-    if (!ok) { flash((data && data.detail) || "Could not list Dropbox folders."); return; }
-    pickerPath = path;
-    $("picker").hidden = false;
-    $("picker-path").textContent = path || "/";
-    $("picker-choose").disabled = !path;
-    const list = $("picker-list");
-    list.replaceChildren();
-    if (!data.folders.length) list.append(el("li", {}, el("span", { class: "muted" }, "No subfolders.")));
-    for (const f of data.folders) {
-      list.append(el("li", {}, el("span", { class: "name" }, f.name), el("button", { class: "ghost small", onclick: () => openPicker(f.path) }, "Open")));
-    }
-  }
-
-  $("add-project").addEventListener("click", () => openPicker(""));
-  $("picker-cancel").addEventListener("click", () => { $("picker").hidden = true; });
-  $("picker-up").addEventListener("click", () => openPicker(pickerPath.slice(0, pickerPath.lastIndexOf("/"))));
-  $("picker-choose").addEventListener("click", async () => {
-    const { ok, data } = await api("POST", "/api/projects", { dropbox_path: pickerPath });
-    $("picker").hidden = true;
-    flash(ok ? `Now watching ${data.name}. The first sync indexes existing files without flagging them as new.` : (data && data.detail) || "Could not add the folder.");
-    await loadDropbox();
-    setTimeout(loadDropbox, 6000);
-  });
-  $("mark-seen").addEventListener("click", async () => { await api("POST", "/api/activity/seen"); await loadDropbox(); });
-
-  function show(user) {
-    $("signin").hidden = Boolean(user);
-    $("home").hidden = !user;
-    if (user) $("who").textContent = user;
-  }
-
-  async function refresh() {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
-    if (res.ok) {
-      const data = await res.json();
-      csrf = data.csrf;
-      show(data.username);
-      const flag = new URLSearchParams(location.search).get("dropbox");
-      if (flag) {
-        flash({ connected: "Dropbox connected.", denied: "Dropbox connection was cancelled.", error: "Dropbox connection failed. Try again." }[flag] || "");
-        history.replaceState(null, "", "/");
+              if (!confirm(`Stop watching "${p.name}"? Its songs, notes and history in MixLedger are deleted. Dropbox is untouched.`)) return;
+              await api("DELETE", `/api/projects/${p.id}`); viewProjects();
+            } }, "Remove"))));
       }
-      await loadDropbox();
-    } else {
-      show(null);
+      const pickerList = el("ul", { class: "list" });
+      const pathLabel = el("code", {}, "/");
+      const choose = el("button", { disabled: true, onclick: async () => {
+        const r = await api("POST", "/api/projects", { dropbox_path: pickerPath });
+        flash(r.ok ? `Now watching ${r.data.name}. The first sync indexes existing files without flagging them as new.` : (r.data && r.data.detail) || "Could not add the folder.");
+        viewProjects(); setTimeout(viewProjects, 6000);
+      } }, "Watch this folder");
+      const open = async (path) => {
+        const r = await api("GET", `/api/dropbox/folders?path=${encodeURIComponent(path)}`);
+        if (!r.ok) { flash((r.data && r.data.detail) || "Could not list Dropbox folders."); return; }
+        pickerPath = path; picker.hidden = false; pathLabel.textContent = path || "/"; choose.disabled = !path;
+        pickerList.replaceChildren(...(r.data.folders.length ? r.data.folders.map((f) => el("li", {},
+          el("span", { class: "name" }, f.name), el("button", { class: "ghost small", onclick: () => open(f.path) }, "Open")))
+          : [el("li", {}, el("span", { class: "muted" }, "No subfolders."))]));
+      };
+      picker.append(el("p", { class: "muted" }, "Pick the client's shared folder: ", pathLabel), pickerList,
+        el("div", { class: "row" },
+          el("button", { class: "ghost", onclick: () => open(pickerPath.slice(0, pickerPath.lastIndexOf("/"))) }, "Up"), choose,
+          el("button", { class: "ghost", onclick: () => { picker.hidden = true; } }, "Cancel")));
+      view.push(el("h2", {}, "Projects"), list, el("button", { class: "ghost", onclick: () => open("") }, "Add a shared folder"), picker);
     }
+    setView(...view);
   }
+
+  // ---------------------------------------------------------------- project detail
+  async function viewProject(id) {
+    loading();
+    const r = await api("GET", `/api/projects/${id}`);
+    if (!r.ok) { setView(el("p", { class: "err" }, "Project not found.")); return; }
+    const p = r.data;
+    let showIgnored = false;
+    const songsBox = el("div", {});
+    const paint = () => {
+      const rows = p.songs.filter((s) => showIgnored || !s.ignored);
+      songsBox.replaceChildren(el("ul", { class: "list" }, rows.length ? rows.map((s) => el("li", { class: s.unseen_changes ? "unseen" : "" },
+        el("span", { class: "name" }, link(`#/song/${s.id}`, el("strong", {}, s.name)), s.ignored ? el("span", { class: "meta" }, " (ignored)") : null, el("br"),
+          el("span", { class: "meta" }, `${s.audio_files} audio · ${s.checklist_done}/${s.checklist_total} done${s.unseen_changes ? ` · ${s.unseen_changes} new change(s)` : ""}`)),
+        pill(s.status))) : [el("li", {}, el("span", { class: "muted" }, "No songs yet. Songs appear when a subfolder contains audio files."))]));
+    };
+    paint();
+    const notes = el("textarea", { maxlength: "20000", placeholder: "Private notes about this client or project (never visible to clients)" }, p.notes);
+    notes.addEventListener("blur", async () => { const x = await api("PATCH", `/api/projects/${id}`, { notes: notes.value }); if (x.ok) flash("Notes saved."); });
+    const nameInput = el("input", { value: p.name, maxlength: "120" });
+    nameInput.addEventListener("change", async () => { if (nameInput.value.trim()) { await api("PATCH", `/api/projects/${id}`, { name: nameInput.value }); flash("Renamed."); } });
+    const newSong = el("input", { placeholder: "Add a song manually", maxlength: "120" });
+    setView(
+      link("#/projects", "← Projects"),
+      el("h3", {}, el("input", { value: p.name, maxlength: "120", "aria-label": "Project name", onchange: (e) => api("PATCH", `/api/projects/${id}`, { name: e.target.value }).then(() => flash("Renamed.")) })),
+      el("p", { class: "meta" }, `${p.dropbox_path} · synced ${ago(p.last_synced_at)}`, p.last_error ? el("span", { class: "err" }, ` · ${p.last_error}`) : null),
+      el("h2", {}, "Songs"), songsBox,
+      el("div", { class: "row" },
+        el("button", { class: "ghost small", onclick: () => { showIgnored = !showIgnored; paint(); } }, "Show/hide ignored"),
+        newSong, el("button", { class: "small", onclick: async () => {
+          if (!newSong.value.trim()) return;
+          await api("POST", `/api/projects/${id}/songs`, { name: newSong.value }); viewProject(id);
+        } }, "Add")),
+      el("h2", {}, "Project notes"), notes,
+    );
+  }
+
+  // ---------------------------------------------------------------- song detail
+  async function viewSong(id) {
+    loading();
+    const r = await api("GET", `/api/songs/${id}`);
+    if (!r.ok) { setView(el("p", { class: "err" }, "Song not found.")); return; }
+    const s = r.data;
+    const patch = async (body, msg) => { const x = await api("PATCH", `/api/songs/${id}`, body); if (x.ok) { if (msg) flash(msg); return true; } flash("Could not save."); return false; };
+
+    const seg = el("div", { class: "seg" }, Object.entries(STATUS).map(([k, label]) => el("button", {
+      class: `${k} ${s.status === k ? "on" : ""}`, type: "button",
+      onclick: async () => { if (await patch({ status: k }, `Status: ${label}`)) viewSong(id); },
+    }, label)));
+
+    const items = el("div", {});
+    const paintChecklist = () => items.replaceChildren(...s.checklist.map((c) => el("div", { class: `check ${c.done ? "done" : ""}` },
+      el("input", { type: "checkbox", checked: c.done, "aria-label": c.label, onchange: async (e) => {
+        c.done = e.target.checked; await api("PATCH", `/api/checklist/${c.id}`, { done: c.done }); paintChecklist();
+      } }),
+      el("span", { class: "t name" }, c.label), el("span", { class: "spacer" }),
+      el("button", { class: "ghost small", onclick: async () => { await api("DELETE", `/api/checklist/${c.id}`); s.checklist = s.checklist.filter((x) => x !== c); paintChecklist(); } }, "×"))));
+    paintChecklist();
+    const newItem = el("input", { placeholder: "Add a checklist item", maxlength: "120" });
+
+    const notes = el("textarea", { maxlength: "20000", placeholder: "Private notes: plugin chains, ideas, client quirks (never visible to clients)" }, s.notes);
+    notes.addEventListener("blur", () => patch({ notes: notes.value }, "Notes saved."));
+
+    const fileGroup = (group, title) => {
+      const files = s.files.filter((f) => f.group === group);
+      if (!files.length) return null;
+      return el("div", {}, el("h2", {}, `${title} (${files.length})`), el("ul", { class: "list" }, files.map((f) => el("li", {},
+        el("span", { class: "name" }, f.path), el("span", { class: "meta" }, `${bytes(f.size)} · ${ago(f.modified)}`)))));
+    };
+
+    setView(
+      link(`#/project/${s.project.id}`, `← ${s.project.name}`),
+      el("h3", {}, el("input", { value: s.name, maxlength: "120", "aria-label": "Song name", onchange: (e) => patch({ name: e.target.value }, "Renamed.") })),
+      seg,
+      el("p", { class: "meta" }, `In this status since ${ago(s.status_changed_at)}`),
+      el("h2", {}, "Checklist"), items,
+      el("div", { class: "row" }, newItem, el("button", { class: "small", onclick: async () => {
+        if (!newItem.value.trim()) return;
+        await api("POST", `/api/songs/${id}/checklist`, { label: newItem.value }); viewSong(id);
+      } }, "Add")),
+      el("h2", {}, "Private notes"), notes,
+      fileGroup("audio", "Audio files"), fileGroup("session", "Session files"), fileGroup("other", "Other files"),
+      el("h2", {}, "Recent changes"),
+      el("ul", { class: "list" }, s.events.length ? s.events.map((e) => el("li", { class: e.unseen ? "unseen" : "" },
+        el("span", { class: "name" }, el("span", { class: `tag ${e.kind}` }, e.kind), e.path_display), el("span", { class: "meta" }, ago(e.at))))
+        : [el("li", {}, el("span", { class: "muted" }, "No changes recorded."))]),
+      el("div", { class: "row" },
+        el("button", { class: "ghost small", onclick: async () => { if (await patch({ ignored: !s.ignored }, s.ignored ? "Song restored." : "Song ignored.")) viewSong(id); } }, s.ignored ? "Stop ignoring this song" : "Ignore this song"),
+        el("button", { class: "ghost small", onclick: async () => {
+          if (!confirm("Delete this manual song?")) return;
+          const x = await api("DELETE", `/api/songs/${id}`);
+          if (x.ok) location.hash = `#/project/${s.project.id}`; else flash((x.data && x.data.detail) || "Could not delete.");
+        } }, "Delete (manual songs only)")),
+    );
+  }
+
+  // ---------------------------------------------------------------- notifications
+  async function viewNotifications() {
+    loading();
+    const { data } = await api("GET", "/api/notifications");
+    const target = (n) => (n.song_id ? `#/song/${n.song_id}` : n.project_id ? `#/project/${n.project_id}` : null);
+    setView(
+      el("div", { class: "row" }, el("h2", {}, "Notifications"),
+        data.unread ? el("button", { class: "ghost small", onclick: async () => { await api("POST", "/api/notifications/read"); viewNotifications(); refreshBadge(); } }, "Mark all as read") : null),
+      el("ul", { class: "list" }, data.items.length ? data.items.map((n) => el("li", { class: n.unread ? "unseen" : "" },
+        el("span", { class: "name" }, target(n) ? link(target(n), el("strong", {}, n.title)) : el("strong", {}, n.title), n.body ? el("br") : null, el("span", { class: "meta" }, n.body)),
+        el("span", { class: "meta" }, ago(n.created_at)))) : [el("li", {}, el("span", { class: "muted" }, "No notifications."))]),
+    );
+  }
+
+  // ---------------------------------------------------------------- settings
+  async function viewSettings() {
+    loading();
+    const [{ data: tpl }, { data: dbx }] = await Promise.all([api("GET", "/api/settings/checklist-template"), api("GET", "/api/dropbox/status")]);
+    const area = el("textarea", {}, tpl.items.join("\n"));
+    setView(
+      el("h2", {}, "Default checklist"),
+      el("p", { class: "meta" }, "One item per line. Applied to songs detected from now on; existing songs keep their own checklist."),
+      area, el("button", { onclick: async () => {
+        const x = await api("PUT", "/api/settings/checklist-template", { items: area.value.split("\n") });
+        flash(x.ok ? "Default checklist saved." : "Could not save.");
+      } }, "Save"),
+      el("h2", {}, "Dropbox"),
+      dbx.connected ? el("div", {}, el("p", {}, `Connected as ${dbx.account}.`), el("button", { class: "ghost", onclick: async () => {
+        if (!confirm("Disconnect Dropbox? Watching stops; nothing is deleted in Dropbox.")) return;
+        await api("POST", "/api/dropbox/disconnect"); viewSettings();
+      } }, "Disconnect Dropbox")) : el("p", { class: "muted" }, "Not connected. Use the Projects page to connect."),
+    );
+  }
+
+  // ---------------------------------------------------------------- router
+  const routes = [
+    [/^#\/?$/, "dashboard", viewDashboard],
+    [/^#\/projects$/, "projects", viewProjects],
+    [/^#\/project\/(\d+)$/, "projects", (m) => viewProject(m[1])],
+    [/^#\/song\/(\d+)$/, "projects", (m) => viewSong(m[1])],
+    [/^#\/notifications$/, "notifications", viewNotifications],
+    [/^#\/settings$/, "settings", viewSettings],
+  ];
+
+  function route() {
+    const hash = location.hash || "#/";
+    for (const [re, nav, fn] of routes) {
+      const m = hash.match(re);
+      if (m) {
+        document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === nav));
+        fn(m);
+        return;
+      }
+    }
+    location.hash = "#/";
+  }
+
+  async function refreshBadge() {
+    const { ok, data } = await api("GET", "/api/notifications?limit=1");
+    if (!ok) return;
+    $("badge").hidden = !data.unread;
+    $("badge").textContent = data.unread;
+  }
+
+  function showSignin() { $("signin").hidden = false; $("app").hidden = true; }
+
+  async function start() {
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    if (!res.ok) { showSignin(); return; }
+    const me = await res.json();
+    csrf = me.csrf;
+    $("signin").hidden = true; $("app").hidden = false;
+    $("who").textContent = me.username;
+    const flag = new URLSearchParams(location.search).get("dropbox");
+    if (flag) {
+      flash({ connected: "Dropbox connected.", denied: "Dropbox connection was cancelled.", error: "Dropbox connection failed. Try again." }[flag] || "");
+      history.replaceState(null, "", "/#/projects");
+    }
+    refreshBadge();
+    route();
+  }
+
+  window.addEventListener("hashchange", route);
+  setInterval(() => { if (!$("app").hidden) refreshBadge(); }, 60000);
 
   $("login-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("error").textContent = "";
-    const form = new FormData(event.target);
     const res = await fetch("/api/auth/login", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(form)),
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
     });
-    if (res.ok) {
-      event.target.reset();
-      await refresh();
-    } else if (res.status === 429) {
-      $("error").textContent = "Too many attempts. Try again later.";
-    } else {
-      $("error").textContent = "Invalid credentials.";
-    }
+    if (res.ok) { event.target.reset(); await start(); }
+    else if (res.status === 429) $("error").textContent = "Too many attempts. Try again later.";
+    else $("error").textContent = "Invalid credentials.";
   });
 
-  $("logout").addEventListener("click", async () => {
-    await api("POST", "/api/auth/logout");
-    show(null);
-  });
+  $("logout").addEventListener("click", async () => { await api("POST", "/api/auth/logout"); showSignin(); });
 
-  await refresh();
+  start();
 })();

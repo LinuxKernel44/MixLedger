@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import threading
 
-from . import db
+from . import db, songs
 from .auth import now_iso
 from .config import Settings
 from .dropbox import CursorReset, Dropbox, DropboxError, NotConnected, PathNotFound
@@ -22,22 +22,23 @@ def _ignored(name: str) -> bool:
     return lower in IGNORED_NAMES or lower.startswith("~$") or lower.startswith(".~") or lower.endswith(".tmp")
 
 
-def _event(conn: sqlite3.Connection, pid: int, path: str, kind: str, size: int | None) -> None:
+def _event(conn: sqlite3.Connection, pid: int, path: str, kind: str, size: int | None, lower: str) -> None:
     conn.execute(
-        "INSERT INTO change_event(project_id, path_display, kind, size) VALUES (?,?,?,?)", (pid, path, kind, size)
+        "INSERT INTO change_event(project_id, path_display, path_lower, kind, size) VALUES (?,?,?,?,?)",
+        (pid, path, lower, kind, size),
     )
 
 
 def _mark_deleted(conn: sqlite3.Connection, pid: int, path_lower: str, emit: bool) -> None:
     rows = conn.execute(
-        """SELECT id, path_display, size FROM file
+        """SELECT id, path_lower, path_display, size FROM file
            WHERE project_id = ? AND deleted = 0 AND (path_lower = ? OR path_lower LIKE ? ESCAPE '\\')""",
         (pid, path_lower, path_lower.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"),
     ).fetchall()
     for row in rows:
         conn.execute("UPDATE file SET deleted = 1 WHERE id = ?", (row["id"],))
         if emit:
-            _event(conn, pid, row["path_display"], "deleted", row["size"])
+            _event(conn, pid, row["path_display"], "deleted", row["size"], row["path_lower"])
 
 
 def apply_entries(conn: sqlite3.Connection, pid: int, entries: list[dict], emit: bool, seen: set[str] | None) -> None:
@@ -60,14 +61,14 @@ def apply_entries(conn: sqlite3.Connection, pid: int, entries: list[dict], emit:
                 (pid, path_lower, entry["path_display"], entry["size"], entry["rev"], entry["server_modified"]),
             )
             if emit:
-                _event(conn, pid, entry["path_display"], "added", entry["size"])
+                _event(conn, pid, entry["path_display"], "added", entry["size"], path_lower)
         elif existing["deleted"] or existing["rev"] != entry["rev"]:
             conn.execute(
                 "UPDATE file SET path_display=?, size=?, rev=?, server_modified=?, deleted=0 WHERE id=?",
                 (entry["path_display"], entry["size"], entry["rev"], entry["server_modified"], existing["id"]),
             )
             if emit:
-                _event(conn, pid, entry["path_display"], "added" if existing["deleted"] else "modified", entry["size"])
+                _event(conn, pid, entry["path_display"], "added" if existing["deleted"] else "modified", entry["size"], path_lower)
 
 
 def _relist(conn: sqlite3.Connection, dbx: Dropbox, project: sqlite3.Row, emit: bool) -> None:
@@ -86,8 +87,36 @@ def _relist(conn: sqlite3.Connection, dbx: Dropbox, project: sqlite3.Row, emit: 
     conn.execute("COMMIT")
 
 
+def _after_sync(conn: sqlite3.Connection, project: sqlite3.Row, first_sync: bool, last_event_id: int) -> None:
+    pid, name = project["id"], project["name"]
+    conn.execute("BEGIN")
+    created = songs.detect_songs(conn, project)
+    if not first_sync:
+        for song_id, song_name in created:
+            songs.notify(conn, "song", f"New song in {name}", song_name, pid, song_id)
+        new = conn.execute(
+            "SELECT COUNT(*) FROM change_event WHERE project_id = ? AND id > ?", (pid, last_event_id)
+        ).fetchone()[0]
+        if new:
+            songs.notify(conn, "files", f"{name}: new activity in Dropbox", "", pid, coalesce=True, add=new)
+            conn.execute(
+                "UPDATE notification SET body = count || ' file change(s) detected' WHERE read_at IS NULL AND kind = 'files' AND project_id = ?",
+                (pid,),
+            )
+    conn.execute("COMMIT")
+
+
+def _record_error(conn: sqlite3.Connection, project: sqlite3.Row, message: str, kind: str = "sync_error") -> None:
+    """Stores the error and raises one notification when a project goes from healthy to failing."""
+    conn.execute("UPDATE project SET last_error = ? WHERE id = ?", (message, project["id"]))
+    if not project["last_error"]:
+        songs.notify(conn, kind, f"Sync problem: {project['name']}", message, project["id"], coalesce=True)
+
+
 def sync_project(conn: sqlite3.Connection, dbx: Dropbox, project: sqlite3.Row) -> None:
     pid = project["id"]
+    first_sync = project["cursor"] is None
+    last_event_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM change_event").fetchone()[0]
     try:
         if project["cursor"] is None:
             _relist(conn, dbx, project, emit=False)  # baseline: existing files are not "new"
@@ -101,13 +130,14 @@ def sync_project(conn: sqlite3.Connection, dbx: Dropbox, project: sqlite3.Row) -
             except CursorReset:
                 _relist(conn, dbx, project, emit=True)
         conn.execute("UPDATE project SET last_synced_at = ?, last_error = NULL WHERE id = ?", (now_iso(), pid))
+        _after_sync(conn, project, first_sync, last_event_id)
     except PathNotFound:
-        conn.execute("UPDATE project SET last_error = ? WHERE id = ?", ("Folder not found in Dropbox.", pid))
+        _record_error(conn, project, "Folder not found in Dropbox.")
     except NotConnected as exc:
-        conn.execute("UPDATE project SET last_error = ? WHERE id = ?", (str(exc), pid))
+        _record_error(conn, project, str(exc), kind="reauth")
         raise
     except DropboxError as exc:
-        conn.execute("UPDATE project SET last_error = ? WHERE id = ?", (str(exc), pid))
+        _record_error(conn, project, str(exc))
 
 
 def sync_all(settings: Settings, only_project: int | None = None, dbx_factory=Dropbox) -> None:

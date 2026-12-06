@@ -97,6 +97,49 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_change_event_project ON change_event(project_id, at);
     """,
+    # 3: songs, checklists, notes, notifications, settings
+    """
+    ALTER TABLE project ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE change_event ADD COLUMN path_lower TEXT;
+    CREATE TABLE song (
+        id INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        folder_path_lower TEXT,
+        status TEXT NOT NULL DEFAULT 'to_mix'
+            CHECK (status IN ('to_mix','mixing','in_review','revision','approved')),
+        status_changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        notes TEXT NOT NULL DEFAULT '',
+        ignored INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        UNIQUE (project_id, folder_path_lower)
+    );
+    CREATE INDEX idx_song_project ON song(project_id);
+    CREATE TABLE checklist_item (
+        id INTEGER PRIMARY KEY,
+        song_id INTEGER NOT NULL REFERENCES song(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_checklist_song ON checklist_item(song_id);
+    CREATE TABLE notification (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        project_id INTEGER REFERENCES project(id) ON DELETE CASCADE,
+        song_id INTEGER REFERENCES song(id) ON DELETE CASCADE,
+        count INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        read_at TEXT
+    );
+    CREATE INDEX idx_notification_unread ON notification(read_at, created_at);
+    CREATE TABLE app_setting (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    """,
 ]
 
 
