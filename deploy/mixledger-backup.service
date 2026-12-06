@@ -1,0 +1,34 @@
+[Unit]
+Description=MixLedger encrypted off-site backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mixledger
+Group=mixledger
+WorkingDirectory=/opt/mixledger/backend
+# The encryption key and target live in a root-only file that the web service never loads.
+EnvironmentFile=/etc/mixledger/backup.env
+Environment=MIXLEDGER_DATA_DIR=/srv/mixledger
+LoadCredential=ssh_key:/etc/mixledger/backup_ssh_key
+LoadCredential=known_hosts:/etc/mixledger/backup_known_hosts
+ExecStart=/opt/mixledger/venv/bin/python -m app.backup run
+UMask=0077
+TimeoutStartSec=15min
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/srv/mixledger
+MemoryMax=768M

@@ -232,6 +232,12 @@ MIGRATIONS: list[str] = [
         UNIQUE (song_id, path_lower)
     );
     """,
+    # 6: retention (archiving, legal hold, purge bookkeeping)
+    """
+    ALTER TABLE project ADD COLUMN retention_hold INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE project ADD COLUMN purge_warned_at TEXT;
+    ALTER TABLE project ADD COLUMN client_data_purged_at TEXT;
+    """,
 ]
 
 

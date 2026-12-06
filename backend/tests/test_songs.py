@@ -153,3 +153,11 @@ def test_phase2_requires_admin(env):
     anon = TestClient(create_app(settings), base_url="https://mixledger.test")
     for path in ("/api/dashboard", "/api/notifications", "/api/songs/1", "/api/projects/1", "/api/settings/checklist-template"):
         assert anon.get(path).status_code == 401, path
+
+
+def test_project_level_mixes_folder_is_not_a_song(env):
+    _, settings = env
+    full = FULL + [entry("/Client/Mixes/Song One_v1.wav"), entry("/Client/mixes/Song Two_v1.wav")]
+    run_sync(settings, FakeDropbox(full, []))
+    with db.open_db(settings.db_path) as conn:
+        assert [r["name"] for r in conn.execute("SELECT name FROM song ORDER BY name")] == ["Song One", "Song Two"]

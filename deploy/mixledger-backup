@@ -1,0 +1,20 @@
+#!/bin/sh
+# Installed as /usr/local/bin/mixledger-backup. Run with sudo.
+#   run                         back up now
+#   status                      last result and next scheduled run
+#   show-key                    print the backup encryption key (store a copy OFF this server)
+#   verify FILE [--extract DIR] decrypt and integrity-check a backup file (restore drill)
+set -e
+cd /opt/mixledger/backend
+case "${1:-}" in
+  run)
+    systemctl start mixledger-backup.service
+    cat /srv/mixledger/backup_status.json; echo ;;
+  status)
+    cat /srv/mixledger/backup_status.json 2>/dev/null || echo "no backup has run yet"; echo
+    systemctl list-timers mixledger-backup.timer --no-pager ;;
+  show-key|verify)
+    set -a; . /etc/mixledger/backup.env; set +a
+    exec /opt/mixledger/venv/bin/python -m app.backup "$@" ;;
+  *) echo "usage: mixledger-backup run|status|show-key|verify FILE [--extract DIR]" >&2; exit 2 ;;
+esac
