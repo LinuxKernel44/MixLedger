@@ -14,6 +14,9 @@ class Settings:
     base_url: str
     cookie_secure: bool
     master_key: bytes  # 32 bytes, encrypts secrets stored in the database
+    dropbox_app_key: str = ""
+    dropbox_app_secret: str = ""
+    sync_interval_seconds: int = 300
     session_hours: int = 12
     login_ip_limit: int = 10  # failed attempts per IP per window
     login_user_limit: int = 5  # failed attempts per username per window
@@ -37,4 +40,6 @@ def load_settings() -> Settings:
         base_url=os.environ.get("MIXLEDGER_BASE_URL", "https://mixledger.example.com").rstrip("/"),
         cookie_secure=os.environ.get("MIXLEDGER_COOKIE_SECURE", "true").lower() != "false",
         master_key=master_key,
+        dropbox_app_key=os.environ.get("MIXLEDGER_DROPBOX_APP_KEY", ""),
+        dropbox_app_secret=os.environ.get("MIXLEDGER_DROPBOX_APP_SECRET", ""),
     )
