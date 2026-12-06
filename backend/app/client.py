@@ -57,7 +57,11 @@ def _link_is_live(row: sqlite3.Row | None) -> bool:
 
 def open_session(conn: sqlite3.Connection, token: str) -> tuple[str, str] | None:
     """Exchanges a link token for a client session. Returns (cookie_value, csrf) or None if the link is invalid."""
-    link = conn.execute("SELECT * FROM client_link WHERE token_hash = ?", (sha256(token),)).fetchone()
+    link = conn.execute(
+        """SELECT l.* FROM client_link l JOIN project p ON p.id = l.project_id
+           WHERE l.token_hash = ? AND p.archived_at IS NULL""",
+        (sha256(token),),
+    ).fetchone()
     if not _link_is_live(link):
         return None
     session_token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -79,7 +83,7 @@ def get_context(conn: sqlite3.Connection, cookie: str | None) -> dict | None:
     row = conn.execute(
         """SELECT cs.token_hash, cs.csrf_token, cs.visitor_id, cs.expires_at AS session_expires,
                   l.id AS link_id, l.label, l.revoked_at, l.expires_at, l.project_id,
-                  p.name AS project_name, v.display_name
+                  p.name AS project_name, p.archived_at, v.display_name
            FROM client_session cs
            JOIN client_link l ON l.id = cs.link_id
            JOIN project p ON p.id = l.project_id
@@ -87,7 +91,7 @@ def get_context(conn: sqlite3.Connection, cookie: str | None) -> dict | None:
            WHERE cs.token_hash = ?""",
         (sha256(cookie),),
     ).fetchone()
-    if not row or row["session_expires"] <= now_iso() or not _link_is_live(row):
+    if not row or row["archived_at"] or row["session_expires"] <= now_iso() or not _link_is_live(row):
         return None
     return dict(row)
 

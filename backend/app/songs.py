@@ -8,6 +8,7 @@ import sqlite3
 AUDIO_EXT = {"wav", "wave", "aif", "aiff", "flac", "mp3", "m4a", "aac", "ogg", "opus", "wv", "caf"}
 SESSION_EXT = {"ptx", "ptf", "logicx", "rpp", "als", "flp", "cpr", "song", "reapeaks", "npr", "bwf"}
 STATUSES = ("to_mix", "mixing", "in_review", "revision", "approved")
+RESERVED_FOLDER = "mixes"
 DEFAULT_CHECKLIST = ["Editing", "Balance", "FX", "Automation", "Bounce", "Master check"]
 
 
@@ -64,6 +65,8 @@ def detect_songs(conn: sqlite3.Connection, project: sqlite3.Row) -> list[tuple[i
         lower, display = row["path_lower"].split("/"), row["path_display"].split("/")
         if len(lower) <= depth + 1:  # file sits directly in the project root, not in a song folder
             continue
+        if lower[depth] == RESERVED_FOLDER:
+            continue  # the project-level Mixes folder holds deliveries, not a song
         folders.setdefault("/".join(lower[: depth + 1]), display[depth])
     known = {r[0] for r in conn.execute("SELECT folder_path_lower FROM song WHERE project_id = ?", (project["id"],))}
     created = []

@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, client, db, sync, versions
+from . import __version__, auth, client, db, retention, sync, versions
 from .config import Settings, load_settings
 from .routes import admin_client as admin_client_routes
 from .routes import admin_media as admin_media_routes
@@ -60,6 +60,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 sync.sync_all(settings)
                 with db.open_db(settings.db_path) as conn:
                     auth.purge_expired(conn)
+                    today = auth.now_iso()[:10]
+                    last = conn.execute("SELECT value FROM app_setting WHERE key = 'retention_last_run'").fetchone()
+                    if not last or last["value"] != today:
+                        outcome = retention.run(conn)
+                        conn.execute(
+                            "INSERT INTO app_setting(key, value) VALUES ('retention_last_run', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                            (today,),
+                        )
+                        if outcome["purged"] or outcome["warned"]:
+                            log.info("Retention run: %s", outcome)
             except Exception:  # noqa: BLE001
                 log.exception("Scheduled sync failed")
 
