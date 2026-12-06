@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>MixLedger</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <main>
+    <h1>Mix<span>Ledger</span></h1>
+    <section id="signin" hidden>
+      <form id="login-form" autocomplete="on">
+        <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+        <label>Authenticator or recovery code <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="32"></label>
+        <button type="submit">Sign in</button>
+        <p id="error" role="alert"></p>
+      </form>
+    </section>
+    <section id="home" hidden>
+      <p>Signed in as <strong id="who"></strong>.</p>
+      <p class="muted">Phase 0 foundation. Dropbox, projects, and the player arrive in the next phases.</p>
+      <button id="logout" type="button">Sign out</button>
+    </section>
+  </main>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

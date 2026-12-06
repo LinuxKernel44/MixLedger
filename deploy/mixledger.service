@@ -1,0 +1,35 @@
+[Unit]
+Description=MixLedger (FastAPI backend)
+After=network.target
+
+[Service]
+User=mixledger
+Group=mixledger
+WorkingDirectory=/opt/mixledger/backend
+EnvironmentFile=/etc/mixledger/mixledger.env
+Environment=MIXLEDGER_DATA_DIR=/srv/mixledger
+Environment=MIXLEDGER_BASE_URL=https://mixledger.example.com
+ExecStart=/opt/mixledger/venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 15630 --workers 1 --no-server-header --proxy-headers --forwarded-allow-ips 127.0.0.1
+UMask=0077
+Restart=on-failure
+RestartSec=3
+
+# Sandboxing: the service can only write to its data directory.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/srv/mixledger
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

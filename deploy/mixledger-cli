@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installed as /usr/local/bin/mixledger-cli. Run with sudo: runs the admin CLI as the service user.
+set -e
+set -a; . /etc/mixledger/mixledger.env; set +a
+export MIXLEDGER_DATA_DIR=/srv/mixledger MIXLEDGER_BASE_URL=https://mixledger.example.com
+cd /opt/mixledger/backend
+exec runuser -u mixledger -- /opt/mixledger/venv/bin/python -m app.cli "$@"
