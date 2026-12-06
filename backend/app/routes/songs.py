@@ -330,3 +330,11 @@ def dashboard(admin: dict = Depends(require_admin), settings: Settings = Depends
         "awaiting_client": [dict(r) for r in awaiting],
         "progress": [{k: (v or 0) if k not in ("id", "name") else v for k, v in dict(r).items()} for r in progress],
     }
+
+
+@settings_router.get("/system")
+def system_status(admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    from .. import health
+
+    with db.open_db(settings.db_path) as conn:
+        return health.collect(conn, settings.data_dir)

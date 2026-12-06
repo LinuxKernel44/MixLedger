@@ -126,6 +126,14 @@ const check = (cond, msg) => { if (!cond) { errors.push(`FAILED: ${msg}`); } els
     "GET /api/references/5/stream": { body: { url: "https://dl.dropboxusercontent.com/r", lufs: -9 } },
     "GET /api/dropbox/browse": { body: { path: "", entries: [{ kind: "folder", name: "Refs", path: "/Refs", path_lower: "/refs" }, { kind: "file", name: "hit.wav", path: "/hit.wav", size: 1 }] } },
     "POST /api/songs/1/versions": { status: 201, body: { id: 13 } },
+    "GET /api/settings/checklist-template": { body: { items: ["A"] } },
+    "GET /api/settings/privacy": { body: { contact: "" } },
+    "GET /api/settings/system": { body: { ok: false, checks: [{ key: "backup", ok: false, label: "Backups", detail: "Overdue." }, { key: "disk", ok: true, label: "Disk space", detail: "9 GB free" }] } },
+    "GET /api/dropbox/status": { body: { configured: true, connected: true, account: "D" } },
+    "GET /api/projects": { body: [{ id: 9, name: "Album", dropbox_path: "/Album", baselined: true, file_count: 3, last_synced_at: null, unseen: 0 }] },
+    "GET /api/projects/archived": { body: [{ id: 4, name: "Old EP", archived_at: "2025-01-01T00:00:00Z", hold: false, purged_at: null, visitors: 2, purge_on: "2026-01-01" }] },
+    "POST /api/projects/4/archive": { body: { ok: true } },
+    "POST /api/projects/4/retention-hold": { body: { ok: true } },
   };
   let a = makeWindow("index.html", ["assets/player.js", "assets/app.js"], adminRoutes, "#/song/1");
   await sleep(300);
@@ -142,6 +150,18 @@ const check = (cond, msg) => { if (!cond) { errors.push(`FAILED: ${msg}`); } els
   await sleep(150);
   check(a.calls.includes("POST /api/songs/1/versions"), "admin: choosing a file attaches it");
   check(!(a.w.__errs || []).length, "admin: no uncaught errors");
+  a.w.location.hash = "#/settings";
+  await sleep(250);
+  check(text(a.w).includes("System health") && text(a.w).includes("Needs attention") && text(a.w).includes("Overdue."), "admin: settings shows system health");
+  a.w.location.hash = "#/projects";
+  await sleep(250);
+  check(text(a.w).includes("Old EP") && text(a.w).includes("will be deleted on 2026-01-01"), "admin: archived project and purge date shown");
+  [...a.w.document.querySelectorAll("button")].find((b) => b.textContent === "Keep client data").click();
+  await sleep(100);
+  check(a.calls.includes("POST /api/projects/4/retention-hold"), "admin: keep client data sends the hold");
+  [...a.w.document.querySelectorAll("button")].find((b) => b.textContent === "Restore").click();
+  await sleep(100);
+  check(a.calls.includes("POST /api/projects/4/archive"), "admin: restore sends the request");
   a.w.close();
 
   const unscripted = errors.filter((e) => e.startsWith("unscripted"));

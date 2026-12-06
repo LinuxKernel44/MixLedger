@@ -133,6 +133,10 @@
           el("span", { class: "actions" },
             el("button", { class: "ghost small", onclick: async () => { await api("POST", `/api/projects/${p.id}/sync`); flash("Sync queued."); setTimeout(viewProjects, 4000); } }, "Sync"),
             el("button", { class: "ghost small", onclick: async () => {
+              if (!confirm(`Archive "${p.name}"? Syncing stops and client links stop working. Client names, comments and approvals are deleted automatically 12 months later (you get a warning first; you can keep them). You can restore it before then.`)) return;
+              await api("POST", `/api/projects/${p.id}/archive`, { archived: true }); viewProjects();
+            } }, "Archive"),
+            el("button", { class: "ghost small", onclick: async () => {
               if (!confirm(`Stop watching "${p.name}"? Its songs, notes and history in MixLedger are deleted. Dropbox is untouched.`)) return;
               await api("DELETE", `/api/projects/${p.id}`); viewProjects();
             } }, "Remove"))));
@@ -157,6 +161,16 @@
           el("button", { class: "ghost", onclick: () => open(pickerPath.slice(0, pickerPath.lastIndexOf("/"))) }, "Up"), choose,
           el("button", { class: "ghost", onclick: () => { picker.hidden = true; } }, "Cancel")));
       view.push(el("h2", {}, "Projects"), list, el("button", { class: "ghost", onclick: () => open("") }, "Add a shared folder"), picker);
+      const { data: archived } = await api("GET", "/api/projects/archived");
+      if (archived.length) {
+        view.push(el("h2", {}, "Archived"), el("p", { class: "meta" }, "Client data (names, comments, approvals) is deleted 12 months after archiving unless you keep it."),
+          el("ul", { class: "list" }, archived.map((a) => el("li", {},
+            el("span", { class: "name" }, el("strong", {}, a.name), el("br"),
+              el("span", { class: "meta" }, a.purged_at ? "Client data deleted." : a.hold ? `Kept: client data will not be deleted (${a.visitors} visitor${a.visitors === 1 ? "" : "s"}).` : `Client data will be deleted on ${a.purge_on}.`)),
+            el("span", { class: "actions" },
+              a.purged_at ? null : el("button", { class: "ghost small", onclick: async () => { await api("POST", `/api/projects/${a.id}/retention-hold`, { hold: !a.hold }); viewProjects(); } }, a.hold ? "Stop keeping" : "Keep client data"),
+              el("button", { class: "ghost small", onclick: async () => { await api("POST", `/api/projects/${a.id}/archive`, { archived: false }); viewProjects(); } }, "Restore"))))));
+      }
     }
     setView(...view);
   }
@@ -456,8 +470,13 @@
     const [{ data: tpl }, { data: dbx }] = await Promise.all([api("GET", "/api/settings/checklist-template"), api("GET", "/api/dropbox/status")]);
     const area = el("textarea", {}, tpl.items.join("\n"));
     const { data: priv } = await api("GET", "/api/settings/privacy");
+    const { data: sys } = await api("GET", "/api/settings/system");
     const contact = el("input", { value: priv.contact, maxlength: "200", placeholder: "Contact email or address for privacy requests" });
     setView(
+      el("h2", {}, "System health"),
+      el("ul", { class: "list" }, sys.checks.map((c) => el("li", {},
+        el("span", { class: "name" }, el("strong", {}, c.label), el("br"), el("span", { class: c.ok ? "meta" : "meta err" }, c.detail)),
+        el("span", { class: "actions" }, pill_(c.ok ? "OK" : "Needs attention", c.ok ? "approved" : "revision"))))),
       el("h2", {}, "Privacy contact"),
       el("p", { class: "meta" }, "Shown to clients on the privacy page. Have the privacy notice text reviewed before relying on it (it is a template, not legal advice)."),
       contact, el("button", { onclick: async () => {
