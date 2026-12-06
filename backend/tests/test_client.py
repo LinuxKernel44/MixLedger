@@ -115,7 +115,7 @@ def test_compute_peaks_and_worker(env):
     assert len(peaks) == 4 and max(peaks) == 1.0
     _, settings, _ = env
     sync_project(settings, "Client", FILES)
-    done = versions.process_pending(settings, decode=lambda url: samples)
+    done = versions.process_pending(settings, decode=lambda url: (samples, -14.0))
     assert done == 3
     with db.open_db(settings.db_path) as conn:
         row = conn.execute("SELECT peaks_json, duration_seconds FROM mix_version LIMIT 1").fetchone()

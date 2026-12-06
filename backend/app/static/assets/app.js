@@ -223,8 +223,10 @@
       el("button", { class: "ghost small", onclick: async () => { await api("DELETE", `/api/checklist/${c.id}`); s.checklist = s.checklist.filter((x) => x !== c); paintChecklist(); } }, "×"))));
     paintChecklist();
     const newItem = el("input", { placeholder: "Add a checklist item", maxlength: "120" });
-    const versionsBox = el("div", {});
+    const versionsBox = el("div", {}), listenBox = el("div", {}), refsBox = el("div", {});
     loadVersions(id, versionsBox);
+    loadListen(id, listenBox);
+    loadRefs(id, refsBox);
 
     const notes = el("textarea", { maxlength: "20000", placeholder: "Private notes: plugin chains, ideas, client quirks (never visible to clients)" }, s.notes);
     notes.addEventListener("blur", () => patch({ notes: notes.value }, "Notes saved."));
@@ -247,6 +249,8 @@
         await api("POST", `/api/songs/${id}/checklist`, { label: newItem.value }); viewSong(id);
       } }, "Add")),
       el("h2", {}, "Mix versions"), versionsBox,
+      el("h2", {}, "Listen & compare"), listenBox,
+      el("h2", {}, "Reference tracks"), refsBox,
       el("h2", {}, "Private notes"), notes,
       fileGroup("audio", "Audio files"), fileGroup("session", "Session files"), fileGroup("other", "Other files"),
       el("h2", {}, "Recent changes"),
@@ -301,32 +305,61 @@
   }
 
   // ---------------------------------------------------------------- mix versions and feedback
+  function filePicker(onChoose) {
+    const list = el("ul", { class: "list" });
+    const label = el("code", {}, "/");
+    let here = "";
+    const panel = el("div", { class: "picker" }, el("p", { class: "meta" }, "Browse your Dropbox: ", label), list);
+    const open = async (path) => {
+      const r = await api("GET", `/api/dropbox/browse?path=${encodeURIComponent(path)}`);
+      if (!r.ok) { flash((r.data && r.data.detail) || "Could not list that folder."); return; }
+      here = path; label.textContent = path || "/";
+      list.replaceChildren(...(r.data.entries.length ? r.data.entries.map((e) => el("li", {},
+        el("span", { class: "name" }, e.kind === "folder" ? `📁 ${e.name}` : e.name),
+        e.kind === "folder" ? el("button", { class: "ghost small", onclick: () => open(e.path) }, "Open")
+          : el("button", { class: "small", onclick: () => { panel.remove(); onChoose(e.path); } }, "Choose")))
+        : [el("li", {}, el("span", { class: "muted" }, "No folders or audio files here."))]));
+    };
+    panel.append(el("div", { class: "row" },
+      el("button", { class: "ghost small", onclick: () => open(here.slice(0, here.lastIndexOf("/"))) }, "Up"),
+      el("button", { class: "ghost small", onclick: () => panel.remove() }, "Cancel")));
+    open("");
+    return panel;
+  }
+
   async function loadVersions(songId, box) {
     const { data } = await api("GET", `/api/versions/song/${songId}`);
-    if (!data.length) {
-      box.replaceChildren(el("p", { class: "muted" }, "No mixes detected. Put exports in a “Mixes” folder inside the song folder, named like SongName_v1.wav."));
-      return;
-    }
-    const refresh = () => loadVersions(songId, box);
-    box.replaceChildren(...data.map((v) => {
+    const attach = el("div", {});
+    const attachBtn = el("button", { class: "ghost small", onclick: () => {
+      attach.replaceChildren(filePicker(async (path) => {
+        const x = await api("POST", `/api/songs/${songId}/versions`, { dropbox_path: path });
+        flash(x.ok ? "Mix attached. Its waveform is being prepared." : (x.data && x.data.detail) || "Could not attach that file.");
+        loadVersions(songId, box);
+      }));
+    } }, "Attach a mix from Dropbox");
+    const nodes = data.length ? data.map((v) => {
       const top = v.comments.filter((c) => !c.parent_id);
       const thread = (c) => el("div", { class: `cmt ${c.parent_id ? "reply" : ""} ${c.resolved ? "resolved" : ""}` },
         el("div", { class: "head" }, c.parent_id ? null : el("span", {}, fmt(c.at)), el("strong", {}, c.author), el("span", {}, ago(c.created_at)),
-          c.parent_id ? null : el("button", { class: "ghost small", onclick: async () => { await api("PATCH", `/api/comments/${c.id}`, { resolved: !c.resolved }); refresh(); } }, c.resolved ? "Reopen" : "Mark done"),
-          el("button", { class: "ghost small", onclick: async () => { if (confirm("Delete this comment?")) { await api("DELETE", `/api/comments/${c.id}`); refresh(); } } }, "Delete")),
+          c.parent_id ? null : el("button", { class: "ghost small", onclick: async () => { await api("PATCH", `/api/comments/${c.id}`, { resolved: !c.resolved }); loadVersions(songId, box); } }, c.resolved ? "Reopen" : "Mark done"),
+          el("button", { class: "ghost small", onclick: async () => { if (confirm("Delete this comment?")) { await api("DELETE", `/api/comments/${c.id}`); loadVersions(songId, box); } } }, "Delete")),
         el("div", { class: "body" }, c.body));
       const reply = (c) => {
         const input = el("input", { placeholder: "Reply…", maxlength: "2000" });
         return el("div", { class: "row" }, input, el("button", { class: "ghost small", onclick: async () => {
           if (!input.value.trim()) return;
-          await api("POST", "/api/comments", { version_id: v.id, parent_id: c.id, body: input.value }); refresh();
+          await api("POST", "/api/comments", { version_id: v.id, parent_id: c.id, body: input.value }); loadVersions(songId, box);
         } }, "Reply"));
       };
+      const label = el("input", { value: v.label, maxlength: "80", placeholder: "Label (e.g. Brighter vocal)", "aria-label": "Version label" });
+      label.addEventListener("change", async () => { await api("PATCH", `/api/versions/${v.id}`, { label: label.value }); flash("Label saved."); });
+      const note = el("textarea", { maxlength: "2000", placeholder: "What changed? Shown to clients under this version." }, v.note);
+      note.addEventListener("blur", async () => { if (note.value !== v.note) { await api("PATCH", `/api/versions/${v.id}`, { note: note.value }); v.note = note.value; flash("Note saved."); } });
       return el("div", { class: "tile" },
         el("div", { class: "row" },
-          el("strong", {}, `v${v.version_no}`), el("span", { class: "name" }, v.file),
+          el("strong", {}, `v${v.version_no}`), el("span", { class: "name" }, v.file), v.source === "manual" ? el("span", { class: "meta" }, "(attached by hand)") : null,
           v.available ? null : el("span", { class: "err" }, "(file removed from Dropbox)"),
-          el("span", { class: "meta" }, `${bytes(v.size)}${v.duration ? ` · ${fmt(v.duration)}` : ""} · waveform ${v.waveform}`),
+          el("span", { class: "meta" }, `${bytes(v.size)}${v.duration ? ` · ${fmt(v.duration)}` : ""}${v.lufs != null ? ` · ${v.lufs.toFixed(1)} LUFS` : ""} · waveform ${v.waveform}`),
           el("span", { class: "spacer" }),
           v.published ? pill_("Sent to client", "in_review") : el("span", { class: "meta" }, "Hidden from clients"),
           el("button", { class: v.published ? "ghost small" : "small", disabled: !v.available && !v.published, onclick: async () => {
@@ -334,12 +367,72 @@
             if (!confirm(msg)) return;
             const x = await api("POST", `/api/versions/${v.id}/publish`, { published: !v.published });
             flash(x.ok ? (v.published ? "Version hidden." : "Version sent to clients.") : (x.data && x.data.detail) || "Could not update.");
-            refresh();
-          } }, v.published ? "Unpublish" : "Send to client")),
+            loadVersions(songId, box);
+          } }, v.published ? "Unpublish" : "Send to client"),
+          v.source === "manual" ? el("button", { class: "ghost small", onclick: async () => {
+            if (!confirm("Remove this attached mix and its comments?")) return;
+            await api("DELETE", `/api/versions/${v.id}`); loadVersions(songId, box);
+          } }, "Remove") : null),
+        el("div", { class: "row" }, label), note,
         v.approvals.map((a) => el("p", { class: "meta" }, `${a.kind === "approved" ? "✔ Approved" : "↩ Changes requested"} by ${a.display_name} · ${ago(a.at)}${a.note ? ` — ${a.note}` : ""}`)),
         top.length ? top.flatMap((c) => [thread(c), ...v.comments.filter((x) => x.parent_id === c.id).map(thread), reply(c)]) : [el("p", { class: "meta" }, "No feedback yet.")]);
-    }));
+    }) : [el("p", { class: "muted" }, "No mixes detected. Put exports in a “Mixes” folder inside the song folder, named like SongName_v1.wav, or attach one from Dropbox.")];
+    box.replaceChildren(...nodes, el("div", { class: "row" }, attachBtn), attach);
   }
+
+  // Admin listening and A/B. Plays unpublished mixes too, so you can check before sending.
+  let adminPlayer = null;
+  async function loadListen(songId, box) {
+    box.classList.add("listen-box");
+    if (adminPlayer) { adminPlayer.destroy(); adminPlayer = null; }
+    const { data } = await api("GET", `/api/versions/song/${songId}/compare`);
+    if (!data.versions.length) { box.replaceChildren(el("p", { class: "muted" }, "Nothing to play yet.")); return; }
+    const player = adminPlayer = MixPlayer.create({
+      el,
+      fetchJson: (path) => api("GET", path),
+      streamPath: (src) => (src.kind === "reference" ? `/api/references/${src.id}/stream` : `/api/versions/${src.id}/stream`),
+      peaksPath: (src) => `/api/versions/${src.id}/peaks`,
+    });
+    const name = (v) => `v${v.version_no}${v.label ? ` · ${v.label}` : ""} (${v.file})`;
+    const mainSel = el("select", { "aria-label": "Mix (A)", onchange: () => player.setMain({ kind: "version", id: Number(mainSel.value), duration: (data.versions.find((v) => v.id === Number(mainSel.value)) || {}).duration }) },
+      data.versions.map((v) => el("option", { value: v.id }, name(v))));
+    mainSel.value = String(data.versions[data.versions.length - 1].id);
+    const cmpSel = el("select", { "aria-label": "Compare with (B)", onchange: () => {
+      if (!cmpSel.value) { player.setCompare(null); return; }
+      const [k, i] = cmpSel.value.split(":");
+      player.setCompare({ kind: k === "r" ? "reference" : "version", id: Number(i) });
+    } }, el("option", { value: "" }, "No comparison"),
+      ...data.versions.map((v) => el("option", { value: `v:${v.id}` }, name(v))),
+      ...data.references.map((r) => el("option", { value: `r:${r.id}` }, `Reference: ${r.label}`)));
+    box.replaceChildren(el("div", { class: "row" }, el("label", {}, "A (your mix)", mainSel), el("label", {}, "B (compare with)", cmpSel)), player.root);
+    player.setMain({ kind: "version", id: Number(mainSel.value), duration: data.versions[data.versions.length - 1].duration });
+  }
+
+  async function loadRefs(songId, box) {
+    const { data } = await api("GET", `/api/songs/${songId}/references`);
+    const add = el("div", {});
+    box.replaceChildren(
+      el("p", { class: "meta" }, "Reference tracks let you (and, if you share them, your clients) A/B a mix against another song. Only share references you have the right to play to others."),
+      el("ul", { class: "list" }, data.length ? data.map((r) => el("li", {},
+        el("span", { class: "name" }, el("strong", {}, r.label), el("br"), el("span", { class: "meta" }, `${r.file} · ${bytes(r.size)}${r.duration ? ` · ${fmt(r.duration)}` : ""} · ${r.analyzed ? "loudness measured" : "analysis pending"}`)),
+        el("span", { class: "actions" },
+          r.published ? pill_("Shared with clients", "in_review") : el("span", { class: "meta" }, "Private"),
+          el("button", { class: "ghost small", onclick: async () => {
+            if (!r.published && !confirm("Share this reference with clients who can see this song? They will be able to listen to it.")) return;
+            await api("POST", `/api/references/${r.id}/publish`, { published: !r.published }); loadRefs(songId, box);
+          } }, r.published ? "Stop sharing" : "Share with clients"),
+          el("button", { class: "ghost small", onclick: async () => { if (confirm("Remove this reference?")) { await api("DELETE", `/api/references/${r.id}`); loadRefs(songId, box); loadListen(songId, $("view").querySelector(".listen-box") || el("div", {})); } } }, "Remove"))))
+        : [el("li", {}, el("span", { class: "muted" }, "No reference tracks."))]),
+      el("button", { class: "ghost small", onclick: () => {
+        add.replaceChildren(filePicker(async (path) => {
+          const name = path.split("/").pop().replace(/\.[^.]+$/, "");
+          const x = await api("POST", `/api/songs/${songId}/references`, { dropbox_path: path, label: name.slice(0, 80) });
+          flash(x.ok ? "Reference added." : (x.data && x.data.detail) || "Could not add that file.");
+          loadRefs(songId, box); loadListen(songId, $("view").querySelector(".listen-box") || el("div", {}));
+        }));
+      } }, "Add a reference from Dropbox"), add);
+  }
+
   const pill_ = (text, state) => el("span", { class: `pill ${state}` }, text);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 

@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__, auth, client, db, sync, versions
 from .config import Settings, load_settings
 from .routes import admin_client as admin_client_routes
+from .routes import admin_media as admin_media_routes
 from .routes import auth as auth_routes
 from .routes import client as client_routes
 from .routes import dropbox as dropbox_routes
@@ -128,6 +129,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_client_routes.versions_router, prefix="/api/versions")
     app.include_router(admin_client_routes.comments_router, prefix="/api/comments")
     app.include_router(admin_client_routes.privacy_router, prefix="/api/settings/privacy")
+    app.include_router(admin_media_routes.browse_router, prefix="/api/dropbox")
+    app.include_router(admin_media_routes.song_media, prefix="/api/songs")
+    app.include_router(admin_media_routes.versions_media, prefix="/api/versions")
+    app.include_router(admin_media_routes.references_router, prefix="/api/references")
     app.include_router(client_routes.api, prefix="/api/client")
     app.include_router(client_routes.pages)
     app.include_router(project_routes.activity_router, prefix="/api/activity")

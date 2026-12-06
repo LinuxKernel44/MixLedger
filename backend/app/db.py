@@ -210,6 +210,28 @@ MIGRATIONS: list[str] = [
         at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
     );
     """,
+    # 5: version labels/notes/loudness, manual versions, reference tracks
+    """
+    ALTER TABLE mix_version ADD COLUMN source TEXT NOT NULL DEFAULT 'auto';
+    ALTER TABLE mix_version ADD COLUMN label TEXT NOT NULL DEFAULT '';
+    ALTER TABLE mix_version ADD COLUMN note TEXT NOT NULL DEFAULT '';
+    ALTER TABLE mix_version ADD COLUMN lufs REAL;
+    CREATE TABLE reference_track (
+        id INTEGER PRIMARY KEY,
+        song_id INTEGER NOT NULL REFERENCES song(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        path_lower TEXT NOT NULL,
+        path_display TEXT NOT NULL,
+        size INTEGER,
+        published INTEGER NOT NULL DEFAULT 0,
+        duration_seconds REAL,
+        lufs REAL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        UNIQUE (song_id, path_lower)
+    );
+    """,
 ]
 
 

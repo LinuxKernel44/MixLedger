@@ -104,7 +104,7 @@ def _visible_version(conn, ctx: dict, version_id: int):
 
 def _versions(conn, song_id: int) -> list[dict]:
     rows = conn.execute(
-        """SELECT id, version_no, path_display, published_at, duration_seconds FROM mix_version
+        """SELECT id, version_no, path_display, published_at, duration_seconds, label, note, lufs FROM mix_version
            WHERE song_id = ? AND published = 1 AND available = 1 ORDER BY version_no, id""",
         (song_id,),
     ).fetchall()
@@ -115,6 +115,9 @@ def _versions(conn, song_id: int) -> list[dict]:
             "file": r["path_display"].rsplit("/", 1)[-1],
             "published_at": r["published_at"],
             "duration": r["duration_seconds"],
+            "label": r["label"],
+            "note": r["note"],
+            "lufs": r["lufs"],
         }
         for r in rows
     ]
@@ -181,7 +184,11 @@ def song(song_id: int, ctx: dict = Depends(require_client), settings: Settings =
     with db.open_db(settings.db_path) as conn:
         s = _visible_song(conn, ctx, song_id)
         versions = _versions(conn, song_id)
+        refs = conn.execute(
+            "SELECT id, label, lufs FROM reference_track WHERE song_id = ? AND published = 1 ORDER BY id", (song_id,)
+        ).fetchall()
     return {
+        "references": [{"id": r["id"], "label": r["label"], "lufs": r["lufs"]} for r in refs],
         "id": s["id"],
         "name": s["name"],
         "status": client_mod.STATUS_LABELS[s["status"]],
@@ -200,7 +207,26 @@ def stream(version_id: int, ctx: dict = Depends(require_client), settings: Setti
             url = dbx_mod.Dropbox(conn, settings).get_temporary_link(v["path_lower"])
         except dbx_mod.DropboxError:
             raise HTTPException(502, "The audio is temporarily unavailable.") from None
-    return {"url": url}
+    return {"url": url, "lufs": v["lufs"]}
+
+
+@api.get("/references/{ref_id}/stream")
+def reference_stream(ref_id: int, ctx: dict = Depends(require_client), settings: Settings = Depends(get_settings)):
+    """A reference track the engineer chose to share, only for songs visible to this link."""
+    with db.open_db(settings.db_path) as conn:
+        row = conn.execute(
+            """SELECT r.path_lower, r.lufs FROM reference_track r JOIN song s ON s.id = r.song_id
+               WHERE r.id = ? AND r.published = 1 AND s.project_id = ? AND s.ignored = 0
+               AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)""",
+            (ref_id, ctx["project_id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Reference not found.")
+        try:
+            url = dbx_mod.Dropbox(conn, settings).get_temporary_link(row["path_lower"])
+        except dbx_mod.DropboxError:
+            raise HTTPException(502, "The audio is temporarily unavailable.") from None
+    return {"url": url, "lufs": row["lufs"]}
 
 
 @api.get("/versions/{version_id}/peaks")

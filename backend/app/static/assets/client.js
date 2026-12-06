@@ -79,62 +79,64 @@
   }
 
   // ------------------------------------------------------------ player
+  const versionLabel = (v) => `Version ${v.version_no}${v.label ? ` · ${v.label}` : ""}`;
+
   async function viewSong(id) {
     stopPlayer();
     const r = await api("GET", `/api/client/songs/${id}`);
     if (!r.ok) { setView(el("p", { class: "err" }, "This song is not available."), el("a", { href: "#/" }, "Back")); return; }
     const song = r.data;
-    const st = current = {
-      song, version: null, peaks: null, duration: 0, comments: [], timer: null, audio: new Audio(),
-      canvas: el("canvas", { "aria-label": "Waveform. Click to seek." }), hint: el("div", { class: "hint" }),
-      time: el("span", { class: "time" }, "0:00 / 0:00"), playBtn: null, list: el("div", {}), decision: el("div", {}),
-      refreshedLink: false,
+    const st = current = { song, version: null, comments: [], list: el("div", {}), player: null };
+
+    st.player = MixPlayer.create({
+      el,
+      fetchJson: (path) => api("GET", path),
+      streamPath: (src) => (src.kind === "reference" ? `/api/client/references/${src.id}/stream` : `/api/client/versions/${src.id}/stream`),
+      peaksPath: (src) => `/api/client/versions/${src.id}/peaks`,
+      markers: () => st.comments.filter((c) => !c.parent_id).map((c) => c.at),
+    });
+
+    const versionSelect = el("select", { "aria-label": "Version", onchange: (e) => selectVersion(Number(e.target.value)) },
+      song.versions.map((v) => el("option", { value: v.id }, versionLabel(v))));
+    versionSelect.value = String(song.latest_version_id);
+    const noteBox = el("div", {});
+
+    const compareSelect = el("select", { "aria-label": "Compare with", onchange: () => applyCompare() });
+    const refreshCompareOptions = () => {
+      compareSelect.replaceChildren(el("option", { value: "" }, "No comparison"),
+        ...song.versions.filter((v) => v.id !== st.version.id).map((v) => el("option", { value: `v:${v.id}` }, versionLabel(v))),
+        ...song.references.map((x) => el("option", { value: `r:${x.id}` }, `Reference: ${x.label}`)));
     };
-    st.audio.preload = "metadata";
-    st.audio.addEventListener("timeupdate", () => { st.time.textContent = `${fmt(st.audio.currentTime)} / ${fmt(totalDuration())}`; draw(); });
-    st.audio.addEventListener("ended", () => { st.playBtn.textContent = "▶"; });
-    st.audio.addEventListener("error", async () => {
-      // Dropbox links expire after ~4 hours: fetch a fresh one once and resume.
-      if (!st.version || st.refreshedLink) return;
-      st.refreshedLink = true;
-      const at = st.audio.currentTime;
-      await loadAudio(); st.audio.currentTime = at;
-    });
-    st.canvas.addEventListener("click", (e) => {
-      const rect = st.canvas.getBoundingClientRect();
-      const d = totalDuration();
-      if (d) { st.audio.currentTime = ((e.clientX - rect.left) / rect.width) * d; draw(); }
-    });
-    window.addEventListener("resize", draw);
-
-    st.playBtn = el("button", { class: "play", "aria-label": "Play or pause", onclick: () => {
-      if (st.audio.paused) { st.audio.play(); st.playBtn.textContent = "❚❚"; } else { st.audio.pause(); st.playBtn.textContent = "▶"; }
-    } }, "▶");
-
-    const select = el("select", { "aria-label": "Version", onchange: (e) => selectVersion(Number(e.target.value)) },
-      song.versions.map((v) => el("option", { value: v.id }, `Version ${v.version_no} (${v.file})`)));
-    select.value = String(song.latest_version_id);
+    async function applyCompare() {
+      const val = compareSelect.value;
+      if (!val) { await st.player.setCompare(null); return; }
+      const [kind, rawId] = val.split(":");
+      await st.player.setCompare({ kind: kind === "r" ? "reference" : "version", id: Number(rawId) });
+    }
 
     const commentBox = el("textarea", { maxlength: "2000", placeholder: "Your feedback at the current position…", "aria-label": "Comment" });
-    const stampLabel = el("span", { class: "meta" }, "");
-    st.audio.addEventListener("timeupdate", () => { stampLabel.textContent = `Comment at ${fmt(st.audio.currentTime)}`; });
-    stampLabel.textContent = "Comment at 0:00";
+    const stamp = el("span", { class: "meta" }, "Comment at 0:00");
+    st.player.root.addEventListener("click", () => { stamp.textContent = `Comment at ${MixPlayer.fmt(st.player.time())}`; });
+    const timer = setInterval(() => { stamp.textContent = `Comment at ${MixPlayer.fmt(st.player.time())}`; }, 500);
+    st.timer = timer;
     const note = el("input", { maxlength: "1000", placeholder: "Optional note with your decision", "aria-label": "Note" });
 
+    st.refresh = () => { refreshCompareOptions(); };
     setView(
       el("a", { href: "#/" }, "← All songs"),
       el("div", { class: "row" }, el("h3", {}, song.name), pill(song.status, song.state)),
-      el("div", { class: "row" }, el("label", {}, "Version", select)),
-      el("div", { class: "wave" }, st.canvas, st.hint),
-      el("div", { class: "player" }, st.playBtn, st.time),
+      el("div", { class: "row" }, el("label", {}, "Version", versionSelect),
+        song.references.length || song.versions.length > 1 ? el("label", {}, "Compare with", compareSelect) : null),
+      noteBox,
+      st.player.root,
       el("h2", {}, "Feedback"),
       commentBox,
       el("div", { class: "row" }, el("button", { onclick: async () => {
         const body = commentBox.value.trim();
         if (!body) return;
-        const x = await api("POST", `/api/client/versions/${st.version.id}/comments`, { at: st.audio.currentTime, body });
+        const x = await api("POST", `/api/client/versions/${st.version.id}/comments`, { at: st.player.time(), body });
         if (x.ok) { commentBox.value = ""; await loadComments(); } else flash((x.data && x.data.detail) || "Could not post your comment.");
-      } }, "Add comment"), stampLabel),
+      } }, "Add comment"), stamp),
       st.list,
       el("h2", {}, "Your decision"),
       el("p", { class: "meta" }, "Decisions apply to the latest version."),
@@ -143,78 +145,23 @@
         el("button", { class: "warn", onclick: () => decide("request-changes", note.value) }, "Request changes")),
       footer(),
     );
+    st.noteBox = noteBox;
     await selectVersion(song.latest_version_id);
-  }
-
-  function totalDuration() { return (current && (current.audio.duration && isFinite(current.audio.duration) ? current.audio.duration : current.duration)) || 0; }
-
-  function stopPlayer() {
-    if (!current) return;
-    current.audio.pause(); current.audio.removeAttribute("src"); current.audio.load();
-    clearInterval(current.timer);
-    window.removeEventListener("resize", draw);
-    current = null;
-  }
-
-  async function loadAudio() {
-    const st = current;
-    const r = await api("GET", `/api/client/versions/${st.version.id}/stream`);
-    if (r.ok) st.audio.src = r.data.url; else flash("The audio is temporarily unavailable. Please try again in a moment.");
   }
 
   async function selectVersion(versionId) {
     const st = current;
-    st.audio.pause(); st.playBtn.textContent = "▶";
     st.version = st.song.versions.find((v) => v.id === versionId);
-    st.peaks = null; st.duration = st.version.duration || 0; st.refreshedLink = false;
-    st.hint.textContent = "Preparing waveform…";
-    await Promise.all([loadAudio(), loadComments(), loadPeaks(0)]);
+    st.noteBox.replaceChildren(...(st.version.note ? [el("div", { class: "vnote" }, st.version.note)] : []));
+    st.refresh();
+    await Promise.all([st.player.setMain({ kind: "version", id: st.version.id, duration: st.version.duration }), loadComments()]);
   }
 
-  async function loadPeaks(attempt) {
-    const st = current;
-    if (!st) return;
-    const vid = st.version.id;
-    const r = await api("GET", `/api/client/versions/${vid}/peaks`);
-    if (!current || current.version.id !== vid) return;
-    if (r.ok && r.data.ready) {
-      st.peaks = r.data.peaks; st.duration = r.data.duration; st.hint.textContent = "";
-      draw();
-    } else if (attempt < 20) {
-      st.hint.textContent = "Preparing waveform… you can already press play.";
-      draw();
-      st.timer = setTimeout(() => loadPeaks(attempt + 1), 8000);
-    }
-  }
-
-  function draw() {
-    const st = current;
-    if (!st) return;
-    const c = st.canvas, ratio = window.devicePixelRatio || 1;
-    const w = Math.max(10, Math.floor(c.clientWidth * ratio)), h = Math.floor(120 * ratio);
-    if (c.width !== w) c.width = w;
-    if (c.height !== h) c.height = h;
-    const g = c.getContext("2d");
-    g.clearRect(0, 0, w, h);
-    const d = totalDuration();
-    const progress = d ? st.audio.currentTime / d : 0;
-    const mid = h / 2;
-    if (st.peaks && st.peaks.length) {
-      const n = st.peaks.length, bar = w / n;
-      for (let i = 0; i < n; i++) {
-        const amp = Math.max(1, st.peaks[i] * (h * 0.46));
-        g.fillStyle = i / n <= progress ? "#ffb02e" : "#4a4f5b";
-        g.fillRect(i * bar, mid - amp, Math.max(1, bar - 1), amp * 2);
-      }
-    } else {
-      g.fillStyle = "#2a2d35"; g.fillRect(0, mid - 1, w, 2);
-      g.fillStyle = "#ffb02e"; g.fillRect(0, mid - 1, w * progress, 2);
-    }
-    if (d) {
-      g.fillStyle = "#ffffff";
-      for (const cm of st.comments) if (!cm.parent_id) g.fillRect(Math.min(w - 2, (cm.at / d) * w), 0, 2 * ratio, 10 * ratio);
-      g.fillRect(progress * w, 0, 2 * ratio, h);
-    }
+  function stopPlayer() {
+    if (!current) return;
+    clearInterval(current.timer);
+    current.player.destroy();
+    current = null;
   }
 
   async function loadComments() {
@@ -224,13 +171,13 @@
     const top = st.comments.filter((c) => !c.parent_id);
     st.list.replaceChildren(...(top.length ? top.flatMap((c) => [renderComment(c, false), ...st.comments.filter((x) => x.parent_id === c.id).map((x) => renderComment(x, true))])
       : [el("p", { class: "muted" }, "No comments yet.")]));
-    draw();
+    st.player.redraw();
   }
 
   function renderComment(c, reply) {
     return el("div", { class: `cmt ${reply ? "reply" : ""} ${c.resolved ? "resolved" : ""}` },
       el("div", { class: "head" },
-        reply ? null : el("button", { class: "stamp", onclick: () => { current.audio.currentTime = c.at; draw(); } }, fmt(c.at)),
+        reply ? null : el("button", { class: "stamp", onclick: () => current.player.seek(c.at) }, fmt(c.at)),
         el("strong", {}, c.engineer ? "Engineer" : c.author), c.resolved ? el("span", {}, "· done") : null,
         c.mine ? el("button", { class: "ghost small", onclick: async () => { await api("DELETE", `/api/client/comments/${c.id}`); loadComments(); } }, "Delete") : null),
       el("div", { class: "body" }, c.body));

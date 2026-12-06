@@ -74,3 +74,10 @@ code { background:#0b0c0f; padding:2px 6px; border-radius:4px; }
 .decision input { flex:1; min-width:200px; margin:0; }
 button.good { background:var(--approved); } button.warn { background:var(--revision); }
 .footer { margin-top:40px; padding-top:14px; border-top:1px solid var(--line); }
+.mixplayer .abrow { margin-top:10px; }
+button.ab { background:transparent; color:var(--text); border:1px solid var(--line); width:46px; font-size:1rem; }
+button.ab.on { background:var(--accent); color:#1a1200; border-color:var(--accent); }
+.match { margin:0; display:inline-flex; align-items:center; gap:6px; }
+.match input { width:auto; margin:0; accent-color:var(--accent); }
+.vnote { background:var(--panel2); border-left:3px solid var(--accent); padding:8px 12px; border-radius:0 8px 8px 0; margin:8px 0; white-space:pre-wrap; }
+.picker { border:1px solid var(--line); border-radius:10px; padding:12px; margin:10px 0; background:var(--panel2); }

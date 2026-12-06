@@ -187,6 +187,19 @@ class Dropbox:
                 return sorted(out, key=lambda f: f["name"].lower())
             result = self.call("files/list_folder/continue", {"cursor": result["cursor"]})
 
+    def list_audio(self, path: str) -> list[dict]:
+        """Folders and files directly inside a folder (for the file picker)."""
+        out, result = [], self.call("files/list_folder", {"path": path, "recursive": False, "limit": 500})
+        while True:
+            for e in result["entries"]:
+                if e[".tag"] in ("folder", "file"):
+                    out.append(
+                        {"kind": e[".tag"], "name": e["name"], "path": e["path_display"], "path_lower": e["path_lower"], "size": e.get("size")}
+                    )
+            if not result["has_more"]:
+                return sorted(out, key=lambda x: (x["kind"] != "folder", x["name"].lower()))
+            result = self.call("files/list_folder/continue", {"cursor": result["cursor"]})
+
     def list_pages(self, path: str, cursor: str | None):
         """Yields API result pages for a recursive listing (fresh, or continuing from a cursor)."""
         if cursor:

@@ -80,8 +80,11 @@ def detect_versions(conn: sqlite3.Connection, project: sqlite3.Row) -> int:
             "SELECT v.* FROM mix_version v JOIN song s ON s.id = v.song_id WHERE s.project_id = ?", (pid,)
         )
     }
+    manual = {k for k, r in existing.items() if r["source"] == "manual"}
     for key, f in found.items():
         song_id, path_lower = key
+        if key in manual:
+            continue  # attached by hand: its state is managed by the admin, not by folder scanning
         row = existing.get(key)
         if row is None:
             filename = f["path_display"].rsplit("/", 1)[-1]
@@ -97,11 +100,11 @@ def detect_versions(conn: sqlite3.Connection, project: sqlite3.Row) -> int:
             # Same file name, new audio: the old waveform no longer applies.
             conn.execute(
                 """UPDATE mix_version SET path_display=?, size=?, rev=?, available=1, duration_seconds=NULL,
-                   peaks_json=NULL, peaks_attempts=0, peaks_error=NULL WHERE id=?""",
+                   peaks_json=NULL, lufs=NULL, peaks_attempts=0, peaks_error=NULL WHERE id=?""",
                 (f["path_display"], f["size"], f["rev"], row["id"]),
             )
     for key, row in existing.items():
-        if key not in found and row["available"]:
+        if key not in found and row["available"] and key not in manual:
             conn.execute("UPDATE mix_version SET available = 0 WHERE id = ?", (row["id"],))
     conn.execute("COMMIT")
     if created or conn.execute("SELECT 1 FROM mix_version WHERE peaks_json IS NULL AND available = 1 LIMIT 1").fetchone():
@@ -127,12 +130,25 @@ def compute_peaks(samples: array.array, buckets: int = PEAK_BUCKETS) -> list[flo
     return out
 
 
-def ffmpeg_decode(url: str) -> array.array:
-    """Decodes remote audio to 8 kHz mono signed 16-bit samples. Arguments are a list (no shell)."""
+LUFS_RE = re.compile(r"Integrated loudness:\s*\n\s*I:\s*(-?\d+(?:\.\d+)?|-inf)\s*LUFS")
+
+
+def parse_lufs(stderr: str) -> float | None:
+    matches = LUFS_RE.findall(stderr)
+    if not matches or matches[-1] == "-inf":
+        return None
+    return float(matches[-1])
+
+
+def ffmpeg_decode(url: str) -> tuple[array.array, float | None]:
+    """Decodes remote audio to 8 kHz mono s16 samples and measures integrated loudness (EBU R128) in one pass.
+
+    Arguments are a list (no shell); only https is allowed as a protocol.
+    """
     result = subprocess.run(
         [
-            "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "https,tls,tcp,crypto",
-            "-t", "7200", "-i", url, "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "-",
+            "ffmpeg", "-nostdin", "-nostats", "-v", "info", "-protocol_whitelist", "https,tls,tcp,crypto",
+            "-t", "7200", "-i", url, "-af", "ebur128=framelog=quiet", "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "-",
         ],
         capture_output=True,
         timeout=900,
@@ -142,11 +158,11 @@ def ffmpeg_decode(url: str) -> array.array:
         raise RuntimeError("ffmpeg could not decode the file")
     samples = array.array("h")
     samples.frombytes(result.stdout[: len(result.stdout) // 2 * 2])
-    return samples
+    return samples, parse_lufs(result.stderr.decode("utf-8", "replace"))
 
 
 def process_pending(settings: Settings, dbx_factory=Dropbox, decode=ffmpeg_decode) -> int:
-    """Computes waveforms for versions that lack one. One run at a time."""
+    """Computes waveform and loudness for versions, and loudness for reference tracks. One run at a time."""
     if not _peaks_lock.acquire(blocking=False):
         return 0
     done = 0
@@ -155,30 +171,45 @@ def process_pending(settings: Settings, dbx_factory=Dropbox, decode=ffmpeg_decod
             if not conn.execute("SELECT 1 FROM dropbox_connection").fetchone():
                 return 0
             dbx = dbx_factory(conn, settings)
-            pending = conn.execute(
-                """SELECT id, path_lower FROM mix_version
-                   WHERE peaks_json IS NULL AND available = 1 AND peaks_attempts < ?
-                   ORDER BY published DESC, id LIMIT 10""",
-                (MAX_ATTEMPTS,),
-            ).fetchall()
-            for v in pending:
+            jobs = [
+                ("version", r["id"], r["path_lower"])
+                for r in conn.execute(
+                    """SELECT id, path_lower FROM mix_version
+                       WHERE peaks_json IS NULL AND available = 1 AND peaks_attempts < ?
+                       ORDER BY published DESC, id LIMIT 10""",
+                    (MAX_ATTEMPTS,),
+                )
+            ] + [
+                ("reference", r["id"], r["path_lower"])
+                for r in conn.execute(
+                    "SELECT id, path_lower FROM reference_track WHERE lufs IS NULL AND attempts < ? ORDER BY published DESC, id LIMIT 10",
+                    (MAX_ATTEMPTS,),
+                )
+            ]
+            for kind, row_id, path in jobs:
                 try:
-                    url = dbx.get_temporary_link(v["path_lower"])
-                    samples = decode(url)
-                    peaks = compute_peaks(samples)
-                    conn.execute(
-                        "UPDATE mix_version SET peaks_json = ?, duration_seconds = ?, peaks_error = NULL WHERE id = ?",
-                        (json.dumps(peaks), round(len(samples) / SAMPLE_RATE, 2), v["id"]),
-                    )
+                    samples, lufs = decode(dbx.get_temporary_link(path))
+                    seconds = round(len(samples) / SAMPLE_RATE, 2)
+                    if kind == "version":
+                        conn.execute(
+                            "UPDATE mix_version SET peaks_json = ?, duration_seconds = ?, lufs = ?, peaks_error = NULL WHERE id = ?",
+                            (json.dumps(compute_peaks(samples)), seconds, lufs, row_id),
+                        )
+                    else:
+                        # Silent or unmeasurable files get a sentinel so they are not retried forever.
+                        conn.execute(
+                            "UPDATE reference_track SET duration_seconds = ?, lufs = ?, error = NULL WHERE id = ?",
+                            (seconds, lufs if lufs is not None else -70.0, row_id),
+                        )
                     done += 1
                 except NotConnected:
                     break
                 except (DropboxError, RuntimeError, subprocess.TimeoutExpired, OSError) as exc:
-                    log.warning("Waveform failed for version %s: %s", v["id"], type(exc).__name__)
-                    conn.execute(
-                        "UPDATE mix_version SET peaks_attempts = peaks_attempts + 1, peaks_error = ? WHERE id = ?",
-                        (str(exc)[:200], v["id"]),
-                    )
+                    log.warning("Analysis failed for %s %s: %s", kind, row_id, type(exc).__name__)
+                    if kind == "version":
+                        conn.execute("UPDATE mix_version SET peaks_attempts = peaks_attempts + 1, peaks_error = ? WHERE id = ?", (str(exc)[:200], row_id))
+                    else:
+                        conn.execute("UPDATE reference_track SET attempts = attempts + 1, error = ? WHERE id = ?", (str(exc)[:200], row_id))
     finally:
         _peaks_lock.release()
     return done
