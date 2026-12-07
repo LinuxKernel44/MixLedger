@@ -60,6 +60,7 @@ const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900
       await page.evaluate(() => { const v = document.getElementById('view'); v.scrollTop = v.scrollHeight; });
       await page.waitForTimeout(150);
       const after = await page.evaluate(() => { const r = document.querySelector('.nav').getBoundingClientRect(); const v = document.getElementById('view'); return { top: Math.round(r.top), h: Math.round(r.height), y: window.scrollY, scrolled: v.scrollTop > 0 || v.scrollHeight <= v.clientHeight }; });
+      if (before.top + before.h > 844) errs.push('tab bar is below the visible screen: ' + JSON.stringify(before));
       if (before.top !== after.top || after.y !== 0 || !after.scrolled) errs.push('tab bar moved or window scrolled: ' + JSON.stringify({ before, after }));
       await page.screenshot({ path: path.join(out, `${name}-${sz}-scrolled.png`) });
     }
