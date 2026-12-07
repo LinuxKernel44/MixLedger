@@ -80,6 +80,7 @@
     loading();
     const { data: d } = await api("GET", "/api/dashboard");
     if (!d) return;
+    if (!d.progress.length) { await viewOnboarding(); return; }
     const now = new Date();
     const hour = now.getHours();
     const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -586,6 +587,37 @@
   }
 
   // ---------------------------------------------------------------- router
+  // ---------------------------------------------------------------- first setup
+  async function viewOnboarding() {
+    const [dbx, projects, privacy] = await Promise.all([api("GET", "/api/dropbox/status"), api("GET", "/api/projects"), api("GET", "/api/settings/privacy")]);
+    const connected = !!(dbx.data && dbx.data.connected), configured = !dbx.data || dbx.data.configured !== false;
+    const plist = projects.data || [];
+    let linked = false;
+    if (plist.length) { const l = await api("GET", `/api/projects/${plist[0].id}/links`); linked = !!(l.data && l.data.length); }
+    const contact = !!(privacy.data && privacy.data.contact);
+    const steps = [
+      { done: connected, title: "Connect Dropbox", text: "MixLedger reads your mixes from Dropbox. It never changes or deletes anything there.",
+        action: configured ? el("button", { onclick: async () => { const r = await api("POST", "/api/dropbox/connect"); if (r.ok) window.location.href = r.data.url; else flash("Could not start the Dropbox connection."); } }, dbx.data && dbx.data.needs_reauth ? "Reconnect Dropbox" : "Connect Dropbox")
+          : el("p", { class: "err" }, "Dropbox app credentials are not set on the server.") },
+      { done: plist.length > 0, title: "Pick a client's shared folder", text: "Choose the Dropbox folder that holds one client's project. Songs appear from its subfolders. The first sync does not flag existing files as new.",
+        action: el("a", { class: "btn", href: "#/projects" }, "Choose a folder") },
+      { done: linked, title: "Invite your client", text: "Create a private link for them. They listen, comment on the exact second, and approve or ask for changes. No account needed.",
+        action: plist.length ? el("a", { class: "btn", href: `#/project/${plist[0].id}` }, "Create a client link") : null },
+      { done: contact, title: "Add your privacy contact", text: "Clients see this on the public privacy notice. It is where they send data requests.",
+        action: el("a", { class: "btn", href: "#/settings" }, "Open settings") },
+    ];
+    const current = steps.findIndex((x) => !x.done);
+    setView(
+      el("header", { class: "pagehead" }, el("div", {}, el("span", { class: "eyebrow" }, "First setup"),
+        el("h1", {}, "Welcome to ", el("em", {}, "MixLedger.")),
+        el("p", { class: "lead" }, "Four short steps and your first client can listen. Each one takes a minute."))),
+      el("ol", { class: "wizard" }, steps.map((x, i) => el("li", { class: `wstep ${x.done ? "done" : i === current ? "current" : "later"}`, "aria-current": i === current ? "step" : null },
+        el("span", { class: "num", "aria-hidden": "true" }, x.done ? "✓" : String(i + 1)),
+        el("div", { class: "body" }, el("strong", {}, x.title, x.done ? el("span", { class: "meta" }, " · done") : null), el("p", { class: "meta" }, x.text), i === current || x.done ? null : null,
+          !x.done && i === current ? x.action : null)))),
+      current === -1 ? el("a", { class: "btn", href: "#/projects" }, "Go to projects") : null);
+  }
+
   // ---------------------------------------------------------------- journal
   const clock = (iso) => {
     const d = new Date(iso), t = new Date();
@@ -682,6 +714,7 @@
     [/^#\/project\/(\d+)$/, "projects", (m) => viewProject(m[1])],
     [/^#\/song\/(\d+)$/, "projects", (m) => viewSong(m[1])],
     [/^#\/journal$/, "journal", viewJournal],
+    [/^#\/setup$/, "dashboard", viewOnboarding],
     [/^#\/notifications$/, "notifications", viewNotifications],
     [/^#\/settings$/, "settings", viewSettings],
   ];
