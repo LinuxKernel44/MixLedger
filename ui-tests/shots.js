@@ -16,7 +16,7 @@ const v = (id, no, x = {}) => ({ id, version_no: no, file: `Night Drive_v${no}.w
 const peaks = Array.from({ length: 300 }, (_, i) => 0.2 + 0.7 * Math.abs(Math.sin(i / 7) * Math.cos(i / 19)));
 const api = {
   "GET /api/client/me": { project: "Night Drive EP", name: "Nora", csrf: "c" },
-  "GET /api/client/songs": [{ id: 1, name: "Night Drive", status: "Changes requested, in progress", state: "revision" }, { id: 2, name: "Paper Moons", status: "Ready for your review", state: "in_review" }, { id: 3, name: "Glass Hour", status: "Approved", state: "approved" }],
+  "GET /api/client/songs": [{ id: 1, name: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", status: "Changes requested, in progress", state: "revision" }, { id: 2, name: "Paper Moons", status: "Ready for your review", state: "in_review" }, { id: 3, name: "Glass Hour", status: "Approved", state: "approved" }],
   "GET /api/client/songs/1": { id: 1, name: "Night Drive", status: "Ready for your review", state: "in_review", latest_version_id: 12, versions: [v(11, 1), v(12, 2, { label: "Brighter vocal", note: "Lifted the vocal and shortened the reverb tail." })], references: [{ id: 5, label: "Hit single", lufs: -8.2 }] },
   "GET /api/client/versions/12/stream": { url: "about:blank", lufs: -9.8 }, "GET /api/client/versions/12/peaks": { ready: true, duration: 218, peaks },
   "GET /api/client/versions/11/stream": { url: "about:blank", lufs: -11 }, "GET /api/client/versions/11/peaks": { ready: true, duration: 218, peaks },
@@ -24,9 +24,9 @@ const api = {
   "GET /api/client/versions/12/comments": [{ id: 1, author: "Nora", engineer: false, mine: true, parent_id: null, at: 48, body: "The pad swallows the vocal here. Can it sit lower?", resolved: false }, { id: 2, author: "Engineer", engineer: true, mine: false, parent_id: 1, at: 48, body: "Lowered by 2 dB in the next version.", resolved: false }],
   "GET /api/auth/me": { username: "david", csrf: "x" }, "GET /api/notifications": { unread: 3, items: [] },
   "GET /api/dashboard": { unread_notifications: 3, changes: [{ project_id: 1, project: "Night Drive EP", added: 2, modified: 1, deleted: 0, latest: "2026-12-07T09:00:00Z" }],
-    next_up: [{ id: 1, name: "Night Drive", project: "Night Drive EP", status: "revision", status_changed_at: "2026-12-06T10:00:00Z" }], awaiting_client: [{ id: 2, name: "Paper Moons", project: "Night Drive EP", status: "in_review", status_changed_at: "2026-12-04T10:00:00Z" }],
+    next_up: [{ id: 1, name: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", project: "Live Sessions", status: "to_mix", status_changed_at: "2026-12-06T10:00:00Z" }], awaiting_client: [{ id: 2, name: "Another_Very_Long_Song_Name_Without_Any_Spaces", project: "Night Drive EP", status: "in_review", status_changed_at: "2026-12-04T10:00:00Z" }],
     progress: [{ id: 1, name: "Night Drive EP", songs: 5, approved: 1, in_review: 1, revision: 1, mixing: 2, to_mix: 0 }] },
-  "GET /api/dropbox/status": { configured: true, connected: true, account: "David" }, "GET /api/projects": [{ id: 1, name: "Night Drive EP", dropbox_path: "/Clients/Nora/Night Drive", baselined: true, file_count: 14, last_synced_at: "2026-12-07T09:00:00Z", unseen: 0 }],
+  "GET /api/dropbox/status": { configured: true, connected: true, account: "David" }, "GET /api/projects": [{ id: 1, name: "Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", dropbox_path: "/Clients/Acme/Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", baselined: true, file_count: 14, last_synced_at: "2026-12-07T09:00:00Z", unseen: 0 }],
   "GET /api/projects/archived": [{ id: 4, name: "Old EP", archived_at: "2025-12-12T00:00:00Z", hold: false, purged_at: null, visitors: 2, purge_on: "2026-12-14" }],
   "GET /api/songs/1": { id: 1, name: "Night Drive", status: "revision", status_changed_at: "2026-12-06T10:00:00Z", notes: "", ignored: false, project: { id: 1, name: "Night Drive EP" }, files: [], checklist: [{ id: 1, label: "Balance", done: true }, { id: 2, label: "Bounce", done: false }], events: [] },
   "GET /api/versions/song/1": [v(12, 2, { label: "Brighter vocal", comments: [{ id: 1, author: "Nora", engineer: false, parent_id: null, at: 48, body: "Pad swallows the vocal.", created_at: "2026-12-06T10:00:00Z", resolved: false }] })],
@@ -57,7 +57,7 @@ const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900
     const overflow = await page.evaluate(() => { const de = document.documentElement; const off = []; document.querySelectorAll("body *").forEach((e) => { const r = e.getBoundingClientRect(); if (r.width && r.right > de.clientWidth + 1 && getComputedStyle(e).position !== "fixed") off.push(e.tagName + "." + e.className); }); return { sw: de.scrollWidth, cw: de.clientWidth, off: off.slice(0, 4) }; });
     const stray = await page.evaluate(() => /\bnull\b|undefined|NaN/.test(document.body.innerText));
     if (stray) errs.push('stray null/undefined/NaN text on page');
-    const ok = overflow.sw <= overflow.cw && !errs.length;
+    const ok = overflow.sw <= overflow.cw && !overflow.off.length && !errs.length;
     if (!ok) bad++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name} @ ${sz} ${w}px${ok ? "" : "  " + JSON.stringify({ ...overflow, errs })}`);
     await page.screenshot({ path: path.join(out, `${name}-${sz}.png`), fullPage: true });

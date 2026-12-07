@@ -186,3 +186,10 @@ button.ab.on { background:var(--ink); color:#fff; }
 @media (max-width:899px) { #app .footer { grid-column:auto; } #app .nav .long { display:none; } #app .nav .short { display:inline; } }
 body > main.prose { margin:0 auto; max-width:720px; }
 .card.narrow h1 { margin-bottom:12px; }
+
+/* Long names with no spaces (file names like Song_Name_Choir_15_06_25) must wrap instead of widening the page. */
+.tile, .card, .list li, .name, .actions, .row > *, .grid > *, main > *, .cmt, .picker, .check { min-width:0; }
+.tile strong, .name strong, .name, h1, h2, h3, .meta, .pill, .cmt .body, .check span, label, option { overflow-wrap:anywhere; }
+.pill { white-space:normal; text-align:left; }
+.tile .row { align-items:flex-start; }
+html, body { max-width:100%; overflow-x:clip; }
