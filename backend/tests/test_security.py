@@ -68,4 +68,7 @@ def test_nginx_redacts_both_link_kinds_and_rate_limits_them():
     ctx = (deploy / "nginx-mixledger-http-context.conf").read_text()
     site = (deploy / "nginx-mixledger-https.conf").read_text()
     assert "[pd]" in ctx and "[redacted]" in ctx
-    assert "location /p/" in site and "location /d/" in site
+    assert "limit_req_log_level notice" in site
+    for kind in ("p", "d"):  # only the token URL is rate limited, never the landing page
+        block = re.search(r"location ~ \^/%s/\[\^/\]\+ \{(.*?)\}" % kind, site, re.S)
+        assert block and "limit_req zone=mixledger_link" in block.group(1)
