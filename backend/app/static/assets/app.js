@@ -545,7 +545,7 @@
     const { data } = await api("GET", "/api/notifications");
     const target = (n) => (n.song_id ? `#/song/${n.song_id}` : n.project_id ? `#/project/${n.project_id}` : null);
     setView(
-      el("div", { class: "row" }, el("h2", {}, "Notifications"),
+      el("header", { class: "pagehead" }, el("div", {}, el("span", { class: "eyebrow" }, data.unread ? `${data.unread} unread` : "All caught up"), el("h1", {}, "Notifications")),
         data.unread ? el("button", { class: "ghost small", onclick: async () => { await api("POST", "/api/notifications/read"); viewNotifications(); refreshBadge(); } }, "Mark all as read") : null),
       el("ul", { class: "list" }, data.items.length ? data.items.map((n) => el("li", { class: n.unread ? "unseen" : "" },
         el("span", { class: "name" }, target(n) ? link(target(n), el("strong", {}, n.title)) : el("strong", {}, n.title), n.body ? el("br") : null, el("span", { class: "meta" }, n.body)),
@@ -562,7 +562,9 @@
     const { data: sys } = await api("GET", "/api/settings/system");
     const contact = el("input", { value: priv.contact, maxlength: "200", placeholder: "Contact email or address for privacy requests" });
     setView(
+      el("header", { class: "pagehead" }, el("div", {}, el("span", { class: "eyebrow" }, "Studio"), el("h1", {}, "Settings"))),
       el("h2", {}, "System health"),
+      el("p", { class: "meta" }, "MixLedger checks itself and warns you here and in notifications. Nothing to do while everything is green."),
       el("ul", { class: "list" }, sys.checks.map((c) => el("li", {},
         el("span", { class: "name" }, el("strong", {}, c.label), el("br"), el("span", { class: c.ok ? "meta" : "meta err" }, c.detail)),
         el("span", { class: "actions" }, pill_(c.ok ? "OK" : "Needs attention", c.ok ? "approved" : "revision"))))),
