@@ -157,20 +157,26 @@ button.ab.on { background:var(--ink); color:#fff; }
 
 /* ---- small screens: bottom tab bar, stacked rows, comfortable touch targets */
 @media (max-width:899px) {
-  #app { display:block; padding-bottom:100px; }
-  .topbar { display:flex; align-items:center; justify-content:space-between; padding:14px var(--pad) 0; }
+  /* The window never scrolls in the studio on phones: #view does. The browser toolbars therefore never collapse or reappear,
+     so the floating tab bar cannot jump or shake while scrolling. */
+  html:has(#app:not([hidden])), body:has(#app:not([hidden])) { height:100%; overflow:hidden; }
+  #app { position:fixed; inset:0; display:flex; flex-direction:column; align-items:stretch; overflow:hidden; }
+  .topbar { flex:none; display:flex; align-items:center; justify-content:space-between; padding:14px var(--pad) 10px; background:var(--bg); }
   .topbar .brand { font:400 1.5rem/1 var(--serif); text-decoration:none; display:flex; align-items:center; gap:8px; }
   .topbar .brand::before { content:""; width:22px; height:22px; background:url("/assets/mark.svg") center/contain no-repeat; }
-  #app .nav { position:fixed; left:12px; right:12px; bottom:12px; top:auto; transform:translate3d(0,0,0); -webkit-transform:translate3d(0,0,0); will-change:transform; contain:layout; height:auto; z-index:20; flex-direction:row; gap:4px; padding:6px;
-    border:1px solid var(--line); border-radius:30px; background:rgba(255,255,255,.9); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  #flash { flex:none; grid-column:auto; padding-top:0; }
+  main#view { flex:1 1 auto; min-height:0; grid-column:auto; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding-top:6px; padding-bottom:112px; }
+  #app .footer { display:none; }
+  #app .nav { position:absolute; left:12px; right:12px; bottom:12px; top:auto; height:auto; z-index:20; flex-direction:row; gap:2px; padding:6px;
+    border:1px solid var(--line); border-radius:30px; background:rgba(255,255,255,.92); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
     box-shadow:0 10px 32px rgba(20,19,15,.16), 0 2px 6px rgba(20,19,15,.08); overflow:visible; }
   #app .nav .brand, #app .nav .spacer, #app .nav #who, #app .nav .ghost { display:none; }
-  #app .nav a:not(.brand) { flex:1 1 0; min-width:0; justify-content:center; gap:6px; min-height:48px; padding:0 4px; font-size:.8rem; border-radius:24px; white-space:nowrap; text-align:center; }
-  #flash, main { grid-column:auto; }
-  main { padding-top:12px; }
+  #app .nav a:not(.brand) { flex:1 1 auto; min-width:0; justify-content:center; gap:6px; min-height:48px; padding:0 10px; font-size:.78rem; border-radius:24px; white-space:nowrap; text-align:center; }
+  #app .nav .long { display:none; } #app .nav .short { display:inline; }
   .list li { flex-wrap:wrap; align-items:flex-start; }
   .actions { justify-content:flex-start; }
   .signin .formside { border-left:0; border-top:1px solid var(--line); }
+  .clientpage .nav { position:static; }
 }
 @media (max-width:520px) {
   .abrow { flex-direction:column; } button.ab { width:100%; }
@@ -185,7 +191,6 @@ button.ab.on { background:var(--ink); color:#fff; }
 #app .footer { grid-column:2; }
 .nav .short { display:none; }
 .clientpage .nav .spacer { flex:1; }
-@media (max-width:899px) { #app .footer { grid-column:auto; } #app .nav .long { display:none; } #app .nav .short { display:inline; } }
 body > main.prose { margin:0 auto; max-width:720px; }
 .card.narrow h1 { margin-bottom:12px; }
 
@@ -196,5 +201,3 @@ body > main.prose { margin:0 auto; max-width:720px; }
 .tile .row { align-items:flex-start; }
 html, body { max-width:100%; overflow-x:clip; }
 
-/* Installed as a home-screen app (no browser bars): only then is the bottom safe area needed. */
-@media (display-mode:standalone) and (max-width:899px) { #app .nav { bottom:calc(12px + env(safe-area-inset-bottom)); } #app { padding-bottom:calc(100px + env(safe-area-inset-bottom)); } }

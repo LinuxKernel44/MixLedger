@@ -510,6 +510,7 @@
   ];
 
   function route() {
+    $("view").scrollTop = 0; window.scrollTo(0, 0); // on phones #view is the scroller; on desktop the window is
     const hash = location.hash || "#/";
     for (const [re, nav, fn] of routes) {
       const m = hash.match(re);
