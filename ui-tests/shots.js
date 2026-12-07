@@ -7,7 +7,7 @@ const out = process.argv[2] || "/tmp/mixledger-shots";
 fs.mkdirSync(out, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const server = http.createServer((req, res) => {
-  let p = req.url.split("?")[0]; if (p === "/" ) p = "/index.html"; if (p === "/c/") p = "/client.html"; if (p === "/privacy") p = "/privacy.html";
+  let p = req.url.split("?")[0]; if (p === "/" ) p = "/index.html"; if (p === "/c/") p = "/client.html"; if (p === "/privacy") p = "/privacy.html"; if (p === "/d/") p = "/delivery.html";
   const f = path.join(STATIC, p);
   if (!f.startsWith(STATIC) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { "content-type": types[path.extname(f)] || "text/plain" }); res.end(fs.readFileSync(f));
@@ -31,6 +31,11 @@ const api = {
     { kind: "decision", tone: "good", at: "2026-12-07T10:04:00Z", who: "Ilan", text: "approved Glass Hour v3", detail: "", song: "Glass Hour", song_id: 3, project: "Night Drive EP", project_id: 1 },
     { kind: "files", at: "2026-12-06T10:04:00Z", who: "Dropbox", text: "added 2 files in Night Drive EP", detail: "", song: null, song_id: null, project: "Night Drive EP", project_id: 1 }],
   "GET /api/search": [{ type: "Song", title: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", sub: "Night Drive EP · to mix", href: "#/song/1" }],
+  "GET /api/delivery": { project: "Night Drive EP", label: "Nora", message: "Thank you for trusting me with these songs.", expires_at: "2027-01-06T00:00:00Z", items: [{ id: 1, kind: "approved", title: "Long_Song_Name_Final_Master_Version_For_Layout_Testing (approved mix)", size: 52000000 }, { id: 2, kind: "extra", title: "Long_Song_Name_Stems_Pack_Final.zip", size: 1200000000 }] },
+  "GET /api/projects/1/deliverables": { approved: [{ version_id: 12, song_id: 1, song: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", version_no: 2, label: "Brighter vocal", file: "x.wav", size: 52000000 }], files: [{ id: 7, path: "/Clients/Acme/Live_Sessions_Complete_Without_Any_Spaces_In_The_Name/Stems/Long_Song_Name_Stems_Pack_Final.zip", size: 1200000000 }] },
+  "GET /api/projects/1/deliveries": [{ id: 1, label: "Nora", message: "", status: "opened", created_at: "2026-12-06T10:00:00Z", expires_at: null, first_opened_at: "2026-12-06T11:00:00Z", last_opened_at: "2026-12-07T09:00:00Z", downloads: 2, items: [{ title: "a", size: 1 }], url: "https://x.test/d/abc" }],
+  "GET /api/projects/1": { id: 1, name: "Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", dropbox_path: "/Clients/Acme/Live_Sessions", last_synced_at: "2026-12-07T09:00:00Z", last_error: null, notes: "", songs: [{ id: 1, name: "Night Drive", status: "revision", ignored: false, audio_files: 3, checklist_done: 1, checklist_total: 2, unseen_changes: 0 }] },
+  "GET /api/projects/1/links": [], "GET /api/projects/1/visitors": [],
   "GET /api/dropbox/status": { configured: true, connected: true, account: "David" }, "GET /api/projects": [{ id: 1, name: "Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", dropbox_path: "/Clients/Acme/Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", baselined: true, file_count: 14, last_synced_at: "2026-12-07T09:00:00Z", unseen: 0 }],
   "GET /api/projects/archived": [{ id: 4, name: "Old EP", archived_at: "2025-12-12T00:00:00Z", hold: false, purged_at: null, visitors: 2, purge_on: "2026-12-14" }],
   "GET /api/songs/1": { id: 1, name: "Night Drive", status: "revision", status_changed_at: "2026-12-06T10:00:00Z", notes: "", ignored: false, project: { id: 1, name: "Night Drive EP" }, files: [], checklist: [{ id: 1, label: "Balance", done: true }, { id: 2, label: "Bounce", done: false }], events: [] },
@@ -42,7 +47,7 @@ const api = {
 const pages = [
   ["login", "/", null, (p) => p.route("**/api/auth/me", (r) => r.fulfill({ status: 401, json: { detail: "x" } }))],
   ["admin-dashboard", "/#/", "#view h1, #view h2"], ["admin-projects", "/#/projects", "#view .list"], ["admin-journal", "/#/journal", "#view .event"], ["admin-song", "/#/song/1", ".mixplayer"],
-  ["client-home", "/c/#/", "#view .songrow"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"],
+  ["client-home", "/c/#/", "#view .songrow"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"], ["client-delivery", "/d/", "#view .songrow"], ["admin-project", "/#/project/1", ".builder"],
 ];
 const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900]];
 (async () => {

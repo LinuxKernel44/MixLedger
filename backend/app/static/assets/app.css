@@ -284,3 +284,10 @@ h3.pagetitle input:hover, h3.pagetitle input:focus { border-bottom-color:var(--l
 .results a { display:flex; gap:12px; align-items:flex-start; padding:10px 12px; text-decoration:none; min-height:44px; }
 .results .kind { flex:none; width:72px; font:500 .68rem var(--sans); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); padding-top:4px; }
 .results .t { min-width:0; overflow-wrap:anywhere; } .results .empty { padding:10px 12px; }
+
+/* ---- delivery */
+.builder { display:flex; flex-direction:column; gap:12px; margin-top:12px; } .builder h3 { margin:0; }
+.pickfiles { max-height:260px; overflow:auto; display:flex; flex-direction:column; gap:2px; border:1px solid var(--line); border-radius:12px; padding:6px 10px; background:var(--bg); }
+.check.pick { display:flex; align-items:flex-start; gap:10px; min-height:44px; padding:8px 0; overflow-wrap:anywhere; margin:0; font-weight:400; }
+.check.pick input { flex:none; margin-top:4px; }
+.clientpage .songrow .btn { flex:none; }

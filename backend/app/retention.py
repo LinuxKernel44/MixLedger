@@ -55,6 +55,7 @@ def purge_client_data(conn: sqlite3.Connection, project_id: int) -> dict:
            (SELECT v.id FROM mix_version v JOIN song s ON s.id = v.song_id WHERE s.project_id = ?)""",
         (project_id,),
     )
+    conn.execute("DELETE FROM delivery WHERE project_id = ?", (project_id,))  # delivery links carry the client's name as a label
     conn.execute("DELETE FROM client_link WHERE project_id = ?", (project_id,))  # cascades visitors, approvals, sessions
     conn.execute("UPDATE mix_version SET published = 0, published_at = NULL WHERE song_id IN (SELECT id FROM song WHERE project_id = ?)", (project_id,))
     conn.execute("UPDATE project SET client_data_purged_at = ? WHERE id = ?", (now_iso(), project_id))
