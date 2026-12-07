@@ -60,7 +60,7 @@
 
   const pill = (status) => el("span", { class: `pill ${status}` }, STATUS[status] || status);
   const link = (href, ...kids) => el("a", { href }, ...kids);
-  const setView = (...nodes) => $("view").replaceChildren(...nodes);
+  const setView = (...nodes) => $("view").replaceChildren(...nodes.flat().filter((n) => n != null && n !== false));
   const loading = () => setView(el("p", { class: "muted" }, "Loading…"));
 
   function statusBar(counts) {
@@ -408,18 +408,20 @@
       peaksPath: (src) => `/api/versions/${src.id}/peaks`,
     });
     const name = (v) => `v${v.version_no}${v.label ? ` · ${v.label}` : ""} (${v.file})`;
-    const mainSel = el("select", { "aria-label": "Mix (A)", onchange: () => player.setMain({ kind: "version", id: Number(mainSel.value), duration: (data.versions.find((v) => v.id === Number(mainSel.value)) || {}).duration }) },
+    const mainSrc = () => { const v = data.versions.find((x) => x.id === Number(mainSel.value)) || data.versions[data.versions.length - 1]; return { kind: "version", id: v.id, duration: v.duration, label: `v${v.version_no}${v.label ? ` ${v.label}` : ""}` }; };
+    const mainSel = el("select", { "aria-label": "Mix (A)", onchange: () => player.setMain(mainSrc()) },
       data.versions.map((v) => el("option", { value: v.id }, name(v))));
     mainSel.value = String(data.versions[data.versions.length - 1].id);
     const cmpSel = el("select", { "aria-label": "Compare with (B)", onchange: () => {
       if (!cmpSel.value) { player.setCompare(null); return; }
       const [k, i] = cmpSel.value.split(":");
-      player.setCompare({ kind: k === "r" ? "reference" : "version", id: Number(i) });
+      const id = Number(i), item = k === "r" ? data.references.find((x) => x.id === id) : data.versions.find((v) => v.id === id);
+      player.setCompare({ kind: k === "r" ? "reference" : "version", id, label: k === "r" ? `Reference: ${item.label}` : `v${item.version_no}${item.label ? ` ${item.label}` : ""}` });
     } }, el("option", { value: "" }, "No comparison"),
       ...data.versions.map((v) => el("option", { value: `v:${v.id}` }, name(v))),
       ...data.references.map((r) => el("option", { value: `r:${r.id}` }, `Reference: ${r.label}`)));
     box.replaceChildren(el("div", { class: "row" }, el("label", {}, "A (your mix)", mainSel), el("label", {}, "B (compare with)", cmpSel)), player.root);
-    player.setMain({ kind: "version", id: Number(mainSel.value), duration: data.versions[data.versions.length - 1].duration });
+    player.setMain(mainSrc());
   }
 
   async function loadRefs(songId, box) {
@@ -560,7 +562,7 @@
     else $("error").textContent = "Invalid credentials.";
   });
 
-  $("logout").addEventListener("click", async () => { await api("POST", "/api/auth/logout"); showSignin(); });
+  for (const id of ["logout", "logout-m"]) $(id).addEventListener("click", async () => { await api("POST", "/api/auth/logout"); showSignin(); });
 
   start();
 })();

@@ -36,7 +36,7 @@
     if (message) flashTimer = setTimeout(() => { $("flash").textContent = ""; }, 6000);
   }
 
-  const setView = (...nodes) => $("view").replaceChildren(...nodes);
+  const setView = (...nodes) => $("view").replaceChildren(...nodes.flat().filter((n) => n != null && n !== false));
   const pill = (text, state) => el("span", { class: `pill ${state}` }, text);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -111,7 +111,9 @@
       const val = compareSelect.value;
       if (!val) { await st.player.setCompare(null); return; }
       const [kind, rawId] = val.split(":");
-      await st.player.setCompare({ kind: kind === "r" ? "reference" : "version", id: Number(rawId) });
+      const isRef = kind === "r", id = Number(rawId);
+      const src = isRef ? song.references.find((x) => x.id === id) : song.versions.find((v) => v.id === id);
+      await st.player.setCompare({ kind: isRef ? "reference" : "version", id, label: isRef ? `Reference: ${src.label}` : shortName(src) });
     }
 
     const commentBox = el("textarea", { maxlength: "2000", placeholder: "Your feedback at the current position…", "aria-label": "Comment" });
@@ -149,12 +151,14 @@
     await selectVersion(song.latest_version_id);
   }
 
+  const shortName = (v) => `v${v.version_no}${v.label ? ` ${v.label}` : ""}`;
+
   async function selectVersion(versionId) {
     const st = current;
     st.version = st.song.versions.find((v) => v.id === versionId);
     st.noteBox.replaceChildren(...(st.version.note ? [el("div", { class: "vnote" }, st.version.note)] : []));
     st.refresh();
-    await Promise.all([st.player.setMain({ kind: "version", id: st.version.id, duration: st.version.duration }), loadComments()]);
+    await Promise.all([st.player.setMain({ kind: "version", id: st.version.id, duration: st.version.duration, label: shortName(st.version) }), loadComments()]);
   }
 
   function stopPlayer() {

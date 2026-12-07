@@ -78,7 +78,7 @@ const check = (cond, msg) => { if (!cond) { errors.push(`FAILED: ${msg}`); } els
   cmp.value = "r:5"; cmp.dispatchEvent(new c.w.Event("change"));
   await sleep(150);
   check(c.calls.includes("GET /api/client/references/5/stream"), "client: choosing a reference loads its stream");
-  const btnB = [...c.w.document.querySelectorAll("button.ab")].find((b) => b.textContent === "B");
+  const btnB = [...c.w.document.querySelectorAll("button.ab")].find((b) => b.textContent.startsWith("B"));
   check(btnB && !btnB.disabled, "client: B button enabled once a comparison is chosen");
   const playBtn = c.w.document.querySelector("button.play");
   playBtn.click();
