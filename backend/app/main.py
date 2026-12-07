@@ -17,6 +17,7 @@ from .routes import admin_client as admin_client_routes
 from .routes import admin_media as admin_media_routes
 from .routes import auth as auth_routes
 from .routes import client as client_routes
+from .routes import delivery as delivery_routes
 from .routes import journal as journal_routes
 from .routes import dropbox as dropbox_routes
 from .routes import projects as project_routes
@@ -145,6 +146,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_media_routes.song_media, prefix="/api/songs")
     app.include_router(admin_media_routes.versions_media, prefix="/api/versions")
     app.include_router(admin_media_routes.references_router, prefix="/api/references")
+    app.include_router(delivery_routes.admin_router, prefix="/api/projects")
+    app.include_router(delivery_routes.manage_router, prefix="/api/deliveries")
+    app.include_router(delivery_routes.pages)
+    app.include_router(delivery_routes.public, prefix="/api/delivery")
     app.include_router(journal_routes.journal_router, prefix="/api/journal")
     app.include_router(journal_routes.search_router, prefix="/api/search")
     app.include_router(client_routes.api, prefix="/api/client")

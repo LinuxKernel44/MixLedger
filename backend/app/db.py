@@ -238,6 +238,35 @@ MIGRATIONS: list[str] = [
     ALTER TABLE project ADD COLUMN purge_warned_at TEXT;
     ALTER TABLE project ADD COLUMN client_data_purged_at TEXT;
     """,
+    # 7: final delivery (one private link per client, listing the approved mixes and extra Dropbox files)
+    """
+    CREATE TABLE delivery (
+        id INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '',
+        token_hash TEXT NOT NULL UNIQUE,
+        token_enc BLOB NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        expires_at TEXT,
+        revoked_at TEXT,
+        first_opened_at TEXT,
+        last_opened_at TEXT,
+        download_count INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_delivery_project ON delivery(project_id);
+    CREATE TABLE delivery_item (
+        id INTEGER PRIMARY KEY,
+        delivery_id INTEGER NOT NULL REFERENCES delivery(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('approved','extra')),
+        song_id INTEGER REFERENCES song(id) ON DELETE SET NULL,
+        version_id INTEGER REFERENCES mix_version(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        path_lower TEXT NOT NULL,
+        size INTEGER
+    );
+    CREATE INDEX idx_delivery_item ON delivery_item(delivery_id);
+    """,
 ]
 
 

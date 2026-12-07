@@ -360,3 +360,45 @@ def test_journal_and_search(ready):
     assert admin.get("/api/search?q=x").json() == []  # too short
     assert admin.get("/api/search?q=%25").json() == []  # LIKE wildcards are escaped
     assert TestClient(admin.app, base_url=BASE).get("/api/journal").status_code == 401
+
+
+def test_delivery_link_per_client(ready):
+    _, settings, admin, client = ready
+    with db.open_db(settings.db_path) as conn:
+        pid = conn.execute("SELECT id FROM project WHERE name = 'Client'").fetchone()[0]
+    sid = client.get("/api/client/songs").json()[0]["id"]
+    vid = client.get(f"/api/client/songs/{sid}").json()["latest_version_id"]
+    assert admin.get(f"/api/projects/{pid}/deliverables").json()["approved"] == []  # nothing approved yet
+    assert client.post(f"/api/client/songs/{sid}/approve", json={"version_id": vid, "note": ""}).status_code == 200
+    cand = admin.get(f"/api/projects/{pid}/deliverables").json()
+    assert [a["version_id"] for a in cand["approved"]] == [vid] and cand["files"]
+
+    # a file from another project cannot be added
+    with db.open_db(settings.db_path) as conn:
+        other = conn.execute("SELECT f.id FROM file f JOIN project p ON p.id = f.project_id WHERE p.name = 'Other' LIMIT 1").fetchone()[0]
+    assert admin.post(f"/api/projects/{pid}/deliveries", json={"label": "Alex", "items": [{"file_id": other}]}).status_code == 404
+    assert admin.post(f"/api/projects/{pid}/deliveries", json={"label": "Alex", "items": [{}]}).status_code == 422
+
+    res = admin.post(f"/api/projects/{pid}/deliveries", json={"label": "Alex", "message": "Thanks!", "items": [{"version_id": vid}, {"file_id": cand["files"][0]["id"]}]})
+    assert res.status_code == 201
+    url = res.json()["url"]
+    token = url.rsplit("/", 1)[1]
+
+    visitor = TestClient(admin.app, base_url=BASE)
+    assert visitor.get("/api/delivery").status_code == 401  # no cookie, no access
+    assert visitor.get("/d/wrong-token").status_code == 404
+    opened = visitor.get(f"/d/{token}", follow_redirects=False)
+    assert opened.status_code == 303 and "HttpOnly" in opened.headers["set-cookie"]
+    visitor.cookies.set("__Host-mixledger_delivery", token)
+    info = visitor.get("/api/delivery").json()
+    assert info["label"] == "Alex" and len(info["items"]) == 2 and info["message"] == "Thanks!"
+    dl = visitor.get(f"/api/delivery/items/{info['items'][0]['id']}/download", follow_redirects=False)
+    assert dl.status_code == 302 and dl.headers["location"].startswith("https://dl.dropboxusercontent.com/")
+    assert visitor.get("/api/delivery/items/99999/download").status_code == 404
+
+    listed = admin.get(f"/api/projects/{pid}/deliveries").json()[0]
+    assert listed["status"] == "opened" and listed["downloads"] == 1 and listed["url"] == url
+
+    assert admin.post(f"/api/deliveries/{listed['id']}/revoke").status_code == 200
+    assert visitor.get("/api/delivery").status_code == 401
+    assert admin.get(f"/api/projects/{pid}/deliveries").json()[0]["status"] == "revoked"

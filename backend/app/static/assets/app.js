@@ -228,7 +228,7 @@
     const nameInput = el("input", { value: p.name, maxlength: "120" });
     nameInput.addEventListener("change", async () => { if (nameInput.value.trim()) { await api("PATCH", `/api/projects/${id}`, { name: nameInput.value }); flash("Renamed."); } });
     const newSong = el("input", { placeholder: "Add a song manually", maxlength: "120" });
-    const linksBox = el("div", {}), visitorsBox = el("div", {});
+    const linksBox = el("div", {}), visitorsBox = el("div", {}), deliveryBox = el("div", {});
     setView(
       link("#/projects", "← Projects"),
       el("span", { class: "eyebrow" }, "Project"),
@@ -242,11 +242,62 @@
           if (!newSong.value.trim()) return;
           await api("POST", `/api/projects/${id}/songs`, { name: newSong.value }); viewProject(id);
         } }, "Add")),
+      el("h2", {}, "Final delivery"), deliveryBox,
       el("h2", {}, "Client links"), linksBox,
       el("h2", {}, "Visitors"), visitorsBox,
       el("h2", {}, "Project notes"), notes,
     );
     loadLinks(id, linksBox, visitorsBox);
+    loadDeliveries(id, deliveryBox);
+  }
+
+  // ---------------------------------------------------------------- final delivery
+  const sizeLabel = (b) => (b == null ? "" : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+
+  async function loadDeliveries(projectId, box) {
+    const [r1, r2] = await Promise.all([api("GET", `/api/projects/${projectId}/deliveries`), api("GET", `/api/projects/${projectId}/deliverables`)]);
+    const list = r1.data || [], cand = r2.data || { approved: [], files: [] };
+    const picked = new Set(), pickedFiles = new Set();
+    const label = el("input", { placeholder: "Who is this for? (e.g. Nora)", maxlength: "80", "aria-label": "Recipient" });
+    const message = el("textarea", { maxlength: "1000", rows: "2", placeholder: "Optional message shown on the page", "aria-label": "Message" });
+    const expiry = el("select", { "aria-label": "Expiry" }, [["30", "Expires in 30 days"], ["7", "7 days"], ["90", "90 days"], ["", "Never expires"]].map(([v, t]) => el("option", { value: v }, t)));
+    const filter = el("input", { type: "search", placeholder: "Filter other project files", "aria-label": "Filter files", maxlength: "80" });
+    const fileList = el("div", { class: "pickfiles" });
+    const check = (text, sub, set, key) => el("label", { class: "check pick" }, el("input", { type: "checkbox", onchange: (e) => (e.target.checked ? set.add(key) : set.delete(key)) }), el("span", {}, el("strong", {}, text), sub ? el("span", { class: "meta" }, ` ${sub}`) : null));
+    const paintFiles = () => {
+      const q = filter.value.trim().toLowerCase();
+      const rows = cand.files.filter((f) => !q || f.path.toLowerCase().includes(q)).slice(0, 60);
+      fileList.replaceChildren(...(rows.length ? rows.map((f) => {
+        const c = check(f.path.split("/").slice(-2).join(" / "), sizeLabel(f.size), pickedFiles, f.id);
+        c.querySelector("input").checked = pickedFiles.has(f.id); return c;
+      }) : [el("p", { class: "muted" }, "No matching files.")]));
+    };
+    filter.addEventListener("input", paintFiles);
+    paintFiles();
+    const stateText = (d) => ({ waiting: "not opened yet", opened: `opened ${ago(d.last_opened_at)} · ${d.downloads} download${d.downloads === 1 ? "" : "s"}`, revoked: "turned off", expired: "expired" }[d.status]);
+    box.replaceChildren(
+      el("p", { class: "meta" }, "Give each client their own link with the approved mixes, plus any other files from the project folder. Files stay in your Dropbox; the client gets short-lived private download links."),
+      list.length ? el("ul", { class: "list" }, list.map((d) => el("li", {},
+        el("span", { class: "name" }, el("strong", {}, d.label), el("br"), el("span", { class: "meta" }, `${d.items.length} file${d.items.length === 1 ? "" : "s"} · ${stateText(d)}`)),
+        el("span", { class: "actions" },
+          d.url ? el("button", { class: "ghost small", onclick: async () => { await navigator.clipboard.writeText(d.url); flash("Delivery link copied."); } }, "Copy link") : null,
+          d.url ? el("button", { class: "ghost small", onclick: async () => { if (!confirm("Turn this delivery off? The link stops working immediately.")) return; await api("POST", `/api/deliveries/${d.id}/revoke`); loadDeliveries(projectId, box); } }, "Turn off") : null,
+          el("button", { class: "ghost small", onclick: async () => { if (!confirm("Delete this delivery record?")) return; await api("DELETE", `/api/deliveries/${d.id}`); loadDeliveries(projectId, box); } }, "Delete")))) ) : null,
+      el("div", { class: "card builder" },
+        el("h3", {}, "Prepare a delivery"),
+        el("strong", { class: "eyebrow" }, "Approved mixes"),
+        cand.approved.length ? cand.approved.map((a) => { const c = check(a.song, `v${a.version_no}${a.label ? ` · ${a.label}` : ""} · ${sizeLabel(a.size)}`, picked, a.version_id); c.querySelector("input").checked = true; picked.add(a.version_id); return c; })
+          : el("p", { class: "muted" }, "No approved songs yet. You can still send other files."),
+        el("strong", { class: "eyebrow" }, "Other files from the project"), filter, fileList,
+        label, message, el("div", { class: "row" }, expiry, el("button", { onclick: async () => {
+          if (!label.value.trim()) { flash("Enter who this delivery is for."); return; }
+          const items = [...picked].map((v) => ({ version_id: v })).concat([...pickedFiles].map((f) => ({ file_id: f })));
+          if (!items.length) { flash("Pick at least one file."); return; }
+          const r = await api("POST", `/api/projects/${projectId}/deliveries`, { label: label.value, message: message.value, expires_days: expiry.value ? Number(expiry.value) : null, items });
+          if (!r.ok) { flash((r.data && r.data.detail) || "Could not create the delivery."); return; }
+          await navigator.clipboard.writeText(r.data.url).catch(() => {});
+          flash("Delivery link created and copied to your clipboard."); loadDeliveries(projectId, box);
+        } }, "Create delivery link"))));
   }
 
   // ---------------------------------------------------------------- song detail
