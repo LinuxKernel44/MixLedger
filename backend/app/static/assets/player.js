@@ -17,7 +17,7 @@ window.MixPlayer = (() => {
     let peakTimer = null, syncTimer = null, mainToken = 0;
     const retried = { A: false, B: false };
 
-    const canvas = el("canvas", { "aria-label": "Waveform. Click or tap to seek." });
+    const canvas = el("canvas", { role: "img", "aria-label": "Waveform. Click or tap to seek." });
     const hint = el("div", { class: "hint" });
     const time = el("span", { class: "time" }, "0:00 / 0:00");
     const playBtn = el("button", { class: "play", "aria-label": "Play or pause", type: "button", onclick: () => toggle() }, "▶");
@@ -33,30 +33,41 @@ window.MixPlayer = (() => {
 
     const total = () => (isFinite(A.duration) && A.duration > 0 ? A.duration : duration) || 0;
 
+    function palette() {
+      const cs = getComputedStyle(canvas);
+      const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
+      return { played: v("--wave-played", "#14130F"), rest: v("--wave-rest", "#CFCABB"), head: v("--wave-head", "#B5340F") };
+    }
+
     function draw() {
       if (destroyed) return;
       const ratio = window.devicePixelRatio || 1;
-      const w = Math.max(10, Math.floor(canvas.clientWidth * ratio)), h = Math.floor(120 * ratio);
+      const w = Math.max(10, Math.floor(canvas.clientWidth * ratio)), h = Math.max(40, Math.floor(canvas.clientHeight * ratio));
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
-      const g = canvas.getContext("2d");
+      const g = canvas.getContext("2d"), col = palette();
       g.clearRect(0, 0, w, h);
-      const d = total(), progress = d ? A.currentTime / d : 0, mid = h / 2;
+      const d = total(), progress = d ? A.currentTime / d : 0, mid = h / 2 + 4 * ratio;
+      const step = Math.max(2 * ratio, Math.floor(3 * ratio)); // bar pitch in device pixels, so bars stay crisp at any width
+      const n = Math.max(1, Math.floor(w / step));
       if (peaks && peaks.length) {
-        const bar = w / peaks.length;
-        for (let i = 0; i < peaks.length; i++) {
-          const amp = Math.max(1, peaks[i] * h * 0.46);
-          g.fillStyle = i / peaks.length <= progress ? "#ffb02e" : "#4a4f5b";
-          g.fillRect(i * bar, mid - amp, Math.max(1, bar - 1), amp * 2);
+        for (let i = 0; i < n; i++) {
+          const p = peaks[Math.min(peaks.length - 1, Math.floor((i / n) * peaks.length))];
+          const amp = Math.max(1.5 * ratio, p * h * 0.4);
+          g.fillStyle = (i + 0.5) / n <= progress ? col.played : col.rest;
+          g.fillRect(i * step, mid - amp, Math.max(1, step - ratio), amp * 2);
         }
       } else {
-        g.fillStyle = "#2a2d35"; g.fillRect(0, mid - 1, w, 2);
-        g.fillStyle = "#ffb02e"; g.fillRect(0, mid - 1, w * progress, 2);
+        g.fillStyle = col.rest; g.fillRect(0, mid - ratio, w, 2 * ratio);
+        g.fillStyle = col.played; g.fillRect(0, mid - ratio, w * progress, 2 * ratio);
       }
       if (d) {
-        g.fillStyle = "#ffffff";
-        for (const m of (opts.markers ? opts.markers() : [])) g.fillRect(Math.min(w - 2, (m / d) * w), 0, 2 * ratio, 10 * ratio);
-        g.fillRect(progress * w, 0, 2 * ratio, h);
+        g.fillStyle = col.head;
+        for (const m of (opts.markers ? opts.markers() : [])) {
+          const x = Math.min(w - 5 * ratio, Math.max(5 * ratio, (m / d) * w));
+          g.beginPath(); g.arc(x, 5 * ratio, 4.5 * ratio, 0, Math.PI * 2); g.fill();
+        }
+        g.fillRect(Math.min(w - 2 * ratio, progress * w), 10 * ratio, 2 * ratio, h - 10 * ratio);
       }
     }
 
@@ -77,6 +88,9 @@ window.MixPlayer = (() => {
       }
       A.volume = va; B.volume = vb;
       btnA.classList.toggle("on", aOn); btnB.classList.toggle("on", !aOn);
+      btnA.setAttribute("aria-pressed", String(aOn)); btnB.setAttribute("aria-pressed", String(!aOn));
+      btnA.textContent = main && main.label ? `A · ${main.label}` : "A";
+      btnB.textContent = compare ? (compare.label ? `B · ${compare.label}` : "B") : "B";
       const canMatch = Boolean(compare) && volumeWorks && lufsA != null && lufsB != null;
       matchRow.hidden = !canMatch;
       if (!canMatch && match) { match = false; matchBox.checked = false; }
