@@ -61,6 +61,7 @@ const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900
     if (!ok) bad++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name} @ ${sz} ${w}px${ok ? "" : "  " + JSON.stringify({ ...overflow, errs })}`);
     await page.screenshot({ path: path.join(out, `${name}-${sz}.png`), fullPage: true });
+    if (sz === 'phone') await page.screenshot({ path: path.join(out, `${name}-${sz}-view.png`) });
     await ctx.close();
   }
   await browser.close(); server.close();
