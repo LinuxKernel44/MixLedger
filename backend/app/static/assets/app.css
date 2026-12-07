@@ -234,3 +234,29 @@ h1 em { font-style:italic; color:var(--accent); }
 .composer span { font:500 .85rem var(--mono); color:var(--muted); }
 .empty { padding:6px 0; }
 .two section > .cmt:first-of-type { border-top:1px solid #EEEBE1; }
+
+/* ---- studio dashboard */
+.pagehead { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:18px; margin:6px 0 30px; }
+.pagehead h1 { font-size:clamp(2.6rem, 8vw, 3.75rem); line-height:1.02; margin:6px 0 4px; }
+.pagehead .lead { font-size:1rem; }
+.needrow { display:flex; align-items:center; gap:16px; padding:18px clamp(16px, 3vw, 24px); border-bottom:1px solid #EEEBE1; text-decoration:none; flex-wrap:wrap; }
+.needrow:last-child { border-bottom:0; } .needrow:hover { background:var(--panel2); }
+.needrow .txt { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
+.dot { width:10px; height:10px; border-radius:50%; flex:none; background:var(--ink); } .dot.accent { background:var(--accent); } .dot.good { background:var(--good); }
+.btn.sm { min-height:36px; padding:0 14px; font-size:.85rem; }
+.split { display:flex; flex-wrap:wrap; gap:32px 40px; margin-top:34px; align-items:flex-start; }
+.split .main { flex:1.5 1 420px; min-width:0; display:flex; flex-direction:column; gap:14px; } .split .side { flex:1 1 300px; min-width:0; }
+.projcard { display:flex; flex-direction:column; gap:4px; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 16px; }
+.waitrow { display:flex; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid #EEEBE1; text-decoration:none; }
+.waitrow:last-child { border-bottom:0; } .waitrow .mono { color:var(--muted); font-size:.8rem; padding-top:2px; flex:none; }
+.card:has(.waitrow) { padding-top:6px; padding-bottom:6px; }
+.waitrow > span:first-child { flex:1 1 0; min-width:0; overflow-wrap:anywhere; }
+.waitrow strong { overflow-wrap:anywhere; }
+section > .ghost.small { margin-top:12px; }
+.list .name strong { font:400 1.6rem/1.1 var(--serif); letter-spacing:-0.01em; }
+.list .name a { text-decoration:none; }
+#view > .meta.err, #view > .err { margin:0 0 14px; }
+h3.pagetitle { margin:2px 0 6px; } h3.pagetitle input { font:400 clamp(2.4rem, 8vw, 3.75rem)/1.05 var(--serif); letter-spacing:-0.01em; height:auto; min-height:56px; padding:2px 0; border:0; border-bottom:1px solid transparent; border-radius:0; background:transparent; }
+h3.pagetitle input:hover, h3.pagetitle input:focus { border-bottom-color:var(--line); }
+#view > .eyebrow { display:block; margin-top:6px; }

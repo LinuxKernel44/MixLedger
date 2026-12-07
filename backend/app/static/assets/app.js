@@ -80,26 +80,47 @@
     loading();
     const { data: d } = await api("GET", "/api/dashboard");
     if (!d) return;
-    const changes = d.changes.length
-      ? d.changes.map((c) => el("a", { class: "tile", href: `#/project/${c.project_id}` },
-          el("strong", {}, c.project), el("br"),
-          el("span", { class: "meta" }, `${c.added} new · ${c.modified} modified · ${c.deleted} removed · ${ago(c.latest)}`)))
-      : [el("p", { class: "muted" }, "Nothing new since your last visit.")];
-    const songTile = (s, extra) => el("a", { class: "tile", href: `#/song/${s.id}` },
-      el("div", { class: "row" }, el("strong", {}, s.name), s.status ? pill(s.status) : null),
-      el("span", { class: "meta" }, `${s.project} · ${extra}`));
+    const now = new Date();
+    const hour = now.getHours();
+    const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    const raw = ($("who").textContent || "").trim(); const who = raw.charAt(0).toUpperCase() + raw.slice(1);
+    const needs = [
+      ...d.next_up.map((s) => ({
+        href: `#/song/${s.id}`, tone: s.status === "revision" ? "accent" : "ink",
+        title: [el("strong", {}, s.status === "revision" ? "Changes requested" : "Ready to mix"), ` · ${s.name}`],
+        sub: `${s.project} · since ${ago(s.status_changed_at)}`, cta: s.status === "revision" ? "Review feedback" : "Open song" })),
+      ...d.changes.map((c) => ({
+        href: `#/project/${c.project_id}`, tone: "good",
+        title: [el("strong", {}, `${c.added + c.modified + c.deleted} change${c.added + c.modified + c.deleted === 1 ? "" : "s"}`), ` in ${c.project}`],
+        sub: `${c.added} new · ${c.modified} modified · ${c.deleted} removed · ${ago(c.latest)}`, cta: "Open project" })),
+    ];
+    const needRow = (n) => el("a", { class: "needrow", href: n.href },
+      el("span", { class: `dot ${n.tone}`, "aria-hidden": "true" }),
+      el("span", { class: "txt" }, el("span", {}, ...n.title), el("br"), el("span", { class: "meta" }, n.sub)),
+      el("span", { class: "btn sm" }, n.cta));
+    const waitRow = (x) => el("a", { class: "waitrow", href: `#/song/${x.id}` },
+      el("span", {}, el("strong", {}, x.name), el("br"), el("span", { class: "meta" }, x.project)),
+      el("span", { class: "mono" }, ago(x.status_changed_at)));
+    const legend = (p) => ["approved", "in_review", "revision", "mixing", "to_mix"].filter((k) => p[k]).map((k) => el("span", {}, `${p[k]} ${STATUS[k].toLowerCase()}`));
     setView(
-      el("div", { class: "row" }, el("h2", {}, "Changed since your last visit"), d.changes.length
-        ? el("button", { class: "ghost small", onclick: async () => { await api("POST", "/api/activity/seen"); viewDashboard(); refreshBadge(); } }, "Mark all as seen") : null),
-      el("div", { class: "grid" }, changes),
-      el("h2", {}, "Next up"),
-      el("div", { class: "grid" }, d.next_up.length ? d.next_up.map((s) => songTile(s, `since ${ago(s.status_changed_at)}`)) : [el("p", { class: "muted" }, "No songs waiting for you.")]),
-      el("h2", {}, "Awaiting client"),
-      el("div", { class: "grid" }, d.awaiting_client.length ? d.awaiting_client.map((s) => songTile(s, `sent ${ago(s.status_changed_at)}`)) : [el("p", { class: "muted" }, "Nothing is waiting on a client.")]),
-      el("h2", {}, "Progress"),
-      el("div", { class: "grid" }, d.progress.length ? d.progress.map((p) => el("a", { class: "tile", href: `#/project/${p.id}` },
-        el("strong", {}, p.name), statusBar(p),
-        el("span", { class: "meta" }, `${p.approved}/${p.songs} approved`))) : [el("p", { class: "muted" }, "Add a project to get started.")]),
+      el("header", { class: "pagehead" },
+        el("div", {}, el("span", { class: "eyebrow" }, now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })),
+          el("h1", {}, `${hello}${who ? `, ${who}` : ""}.`),
+          el("p", { class: "lead" }, needs.length ? `${needs.length} thing${needs.length === 1 ? "" : "s"} need${needs.length === 1 ? "s" : ""} you. Everything else is on track.` : "Nothing needs you right now. Everything is on track.")),
+        el("a", { class: "btn", href: "#/projects" }, "Projects")),
+      el("section", {},
+        el("h2", { class: "eyebrow" }, "Needs you"),
+        needs.length ? el("div", { class: "card flush" }, needs.map(needRow)) : el("p", { class: "muted" }, "You are all caught up."),
+        d.changes.length ? el("button", { class: "ghost small", onclick: async () => { await api("POST", "/api/activity/seen"); viewDashboard(); refreshBadge(); } }, "Mark file changes as seen") : null),
+      el("div", { class: "split" },
+        el("section", { class: "main" },
+          el("h2", { class: "eyebrow" }, "In progress"),
+          d.progress.length ? d.progress.map((p) => el("a", { class: "tile projcard", href: `#/project/${p.id}` },
+            el("strong", {}, p.name), statusBar(p), el("span", { class: "legend meta" }, ...legend(p), el("span", {}, `${p.songs} song${p.songs === 1 ? "" : "s"}`))))
+            : el("p", { class: "muted" }, "Add a project to get started.")),
+        el("section", { class: "side" },
+          el("h2", { class: "eyebrow" }, "Waiting on clients"),
+          d.awaiting_client.length ? el("div", { class: "card" }, d.awaiting_client.map(waitRow)) : el("p", { class: "muted" }, "Nothing is waiting on a client."))),
     );
   }
 
@@ -121,7 +142,9 @@
     }
     const list = el("ul", { class: "list" });
     const picker = el("div", { hidden: true });
-    const view = [el("h2", {}, "Dropbox"), box];
+    const view = [];
+    const head = el("header", { class: "pagehead" }, el("div", {}, el("span", { class: "eyebrow" }, "Studio"), el("h1", {}, "Projects")));
+    view.push(head, box);
     if (dbx.connected) {
       const { data: projects } = await api("GET", "/api/projects");
       if (!projects.length) list.append(el("li", {}, el("span", { class: "muted" }, "No projects yet.")));
@@ -160,10 +183,12 @@
         el("div", { class: "row" },
           el("button", { class: "ghost", onclick: () => open(pickerPath.slice(0, pickerPath.lastIndexOf("/"))) }, "Up"), choose,
           el("button", { class: "ghost", onclick: () => { picker.hidden = true; } }, "Cancel")));
-      view.push(el("h2", {}, "Projects"), list, el("button", { class: "ghost", onclick: () => open("") }, "Add a shared folder"), picker);
+      head.append(el("button", { onclick: () => open("") }, "Add a shared folder"));
+      head.querySelector(".eyebrow").textContent = `Watching ${projects.length} Dropbox folder${projects.length === 1 ? "" : "s"}`;
+      view.push(list, picker);
       const { data: archived } = await api("GET", "/api/projects/archived");
       if (archived.length) {
-        view.push(el("h2", {}, "Archived"), el("p", { class: "meta" }, "Client data (names, comments, approvals) is deleted 12 months after archiving unless you keep it."),
+        view.push(el("h2", {}, "Archived"), el("p", { class: "meta" }, "When a project ends, archive it. Client links stop working at once. Names, comments and approvals are deleted 12 months later, after a warning to you. Keep them if you need to."),
           el("ul", { class: "list" }, archived.map((a) => el("li", {},
             el("span", { class: "name" }, el("strong", {}, a.name), el("br"),
               el("span", { class: "meta" }, a.purged_at ? "Client data deleted." : a.hold ? `Kept: client data will not be deleted (${a.visitors} visitor${a.visitors === 1 ? "" : "s"}).` : `Client data will be deleted on ${a.purge_on}.`)),
@@ -199,8 +224,10 @@
     const linksBox = el("div", {}), visitorsBox = el("div", {});
     setView(
       link("#/projects", "← Projects"),
-      el("h3", {}, el("input", { value: p.name, maxlength: "120", "aria-label": "Project name", onchange: (e) => api("PATCH", `/api/projects/${id}`, { name: e.target.value }).then(() => flash("Renamed.")) })),
+      el("span", { class: "eyebrow" }, "Project"),
+      el("h3", { class: "pagetitle" }, el("input", { value: p.name, maxlength: "120", "aria-label": "Project name", onchange: (e) => api("PATCH", `/api/projects/${id}`, { name: e.target.value }).then(() => flash("Renamed.")) })),
       el("p", { class: "meta" }, `${p.dropbox_path} · synced ${ago(p.last_synced_at)}`, p.last_error ? el("span", { class: "err" }, ` · ${p.last_error}`) : null),
+      statusBar(p.songs.filter((x) => !x.ignored).reduce((a, x) => { a[x.status] = (a[x.status] || 0) + 1; return a; }, {})),
       el("h2", {}, "Songs"), songsBox,
       el("div", { class: "row" },
         el("button", { class: "ghost small", onclick: () => { showIgnored = !showIgnored; paint(); } }, "Show/hide ignored"),
@@ -254,7 +281,8 @@
 
     setView(
       link(`#/project/${s.project.id}`, `← ${s.project.name}`),
-      el("h3", {}, el("input", { value: s.name, maxlength: "120", "aria-label": "Song name", onchange: (e) => patch({ name: e.target.value }, "Renamed.") })),
+      el("span", { class: "eyebrow" }, "Song"),
+      el("h3", { class: "pagetitle" }, el("input", { value: s.name, maxlength: "120", "aria-label": "Song name", onchange: (e) => patch({ name: e.target.value }, "Renamed.") })),
       seg,
       el("p", { class: "meta" }, `In this status since ${ago(s.status_changed_at)}`),
       el("h2", {}, "Checklist"), items,
