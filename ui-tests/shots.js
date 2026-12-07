@@ -47,7 +47,7 @@ const api = {
 const pages = [
   ["login", "/", null, (p) => p.route("**/api/auth/me", (r) => r.fulfill({ status: 401, json: { detail: "x" } }))],
   ["admin-dashboard", "/#/", "#view h1, #view h2"], ["admin-projects", "/#/projects", "#view .list"], ["admin-journal", "/#/journal", "#view .event"], ["admin-song", "/#/song/1", ".mixplayer"],
-  ["client-home", "/c/#/", "#view .songrow"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"], ["client-delivery", "/d/", "#view .songrow"], ["admin-project", "/#/project/1", ".builder"],
+  ["client-home", "/c/#/", "#view .songrow"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"], ["client-delivery", "/d/", "#view .songrow"], ["admin-project", "/#/project/1", ".builder"], ["admin-setup", "/#/setup", ".wizard"],
 ];
 const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900]];
 (async () => {
