@@ -84,7 +84,11 @@
     const hour = now.getHours();
     const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
     const raw = ($("who").textContent || "").trim(); const who = raw.charAt(0).toUpperCase() + raw.slice(1);
+    const [dec, act] = await Promise.all([api("GET", "/api/journal?kind=decision&limit=5"), api("GET", "/api/journal?limit=6")]);
+    const fresh = (dec.data || []).filter((e) => Date.now() - new Date(e.at).getTime() < 7 * 864e5);
     const needs = [
+      ...fresh.map((e) => ({ href: `#/song/${e.song_id}`, tone: e.tone || "good",
+        title: [el("strong", {}, e.who), ` ${e.text}`], sub: `${e.project} · ${ago(e.at)}${e.detail ? ` · “${e.detail}”` : ""}`, cta: e.tone === "accent" ? "Review feedback" : "Open song" })),
       ...d.next_up.map((s) => ({
         href: `#/song/${s.id}`, tone: s.status === "revision" ? "accent" : "ink",
         title: [el("strong", {}, s.status === "revision" ? "Changes requested" : "Ready to mix"), ` · ${s.name}`],
@@ -120,7 +124,10 @@
             : el("p", { class: "muted" }, "Add a project to get started.")),
         el("section", { class: "side" },
           el("h2", { class: "eyebrow" }, "Waiting on clients"),
-          d.awaiting_client.length ? el("div", { class: "card" }, d.awaiting_client.map(waitRow)) : el("p", { class: "muted" }, "Nothing is waiting on a client."))),
+          d.awaiting_client.length ? el("div", { class: "card" }, d.awaiting_client.map(waitRow)) : el("p", { class: "muted" }, "Nothing is waiting on a client."),
+          el("h2", { class: "eyebrow gap" }, "Latest activity"),
+          (act.data || []).length ? el("ol", { class: "events compact" }, act.data.map(eventRow)) : el("p", { class: "muted" }, "No activity yet."),
+          el("a", { href: "#/journal", class: "morelink" }, "Open the full journal"))),
     );
   }
 
@@ -528,11 +535,102 @@
   }
 
   // ---------------------------------------------------------------- router
+  // ---------------------------------------------------------------- journal
+  const clock = (iso) => {
+    const d = new Date(iso), t = new Date();
+    const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    if (d.toDateString() === t.toDateString()) return time;
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  };
+  const dayLabel = (iso) => {
+    const d = new Date(iso), t = new Date(), y = new Date(Date.now() - 864e5);
+    if (d.toDateString() === t.toDateString()) return "Today";
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  };
+  const eventRow = (e) => el("li", { class: `event ${e.kind}` },
+    el("span", { class: "mono when" }, clock(e.at)),
+    el("span", { class: "what" },
+      el("a", { href: e.song_id ? `#/song/${e.song_id}` : `#/project/${e.project_id}` }, el("strong", {}, e.who), ` ${e.text}`),
+      e.detail ? el("span", { class: "quote" }, e.detail) : null,
+      el("span", { class: "meta" }, e.project)));
+
+  async function viewJournal() {
+    loading();
+    let kind = "", q = "";
+    const list = el("div", {});
+    const box = el("input", { type: "search", placeholder: "Search the journal", "aria-label": "Search the journal", maxlength: "100" });
+    const chips = el("div", { class: "chips", role: "group", "aria-label": "Filter" });
+    const paint = async () => {
+      const r = await api("GET", `/api/journal?limit=150${kind ? `&kind=${kind}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      const events = r.data || [];
+      const days = [];
+      for (const e of events) {
+        const label = dayLabel(e.at);
+        if (!days.length || days[days.length - 1].label !== label) days.push({ label, items: [] });
+        days[days.length - 1].items.push(e);
+      }
+      list.replaceChildren(...(days.length ? days.map((d) => el("section", {}, el("h2", { class: "eyebrow" }, d.label),
+        el("ol", { class: "events" }, d.items.map(eventRow)))) : [el("p", { class: "muted" }, "Nothing to show yet. Comments, decisions, published mixes and Dropbox changes appear here.")]));
+    };
+    for (const [k, label] of [["", "All"], ["comment", "Comments"], ["decision", "Decisions"], ["published", "Published"], ["files", "Dropbox"]]) {
+      const b = el("button", { type: "button", class: "chip", "aria-pressed": String(k === kind), onclick: () => {
+        kind = k; chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === b))); paint();
+      } }, label);
+      chips.append(b);
+    }
+    let timer;
+    box.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { q = box.value; paint(); }, 250); });
+    setView(el("header", { class: "pagehead" }, el("div", {}, el("span", { class: "eyebrow" }, "Everything that happened"), el("h1", {}, "Session journal"))),
+      el("div", { class: "filters" }, box, chips), list);
+    await paint();
+  }
+
+  // ---------------------------------------------------------------- global search (Ctrl/Cmd+K, or "/")
+  function openSearch() {
+    if (document.getElementById("searchdlg")) return;
+    const input = el("input", { type: "search", placeholder: "Search songs, projects and comments", "aria-label": "Search", maxlength: "100", autocomplete: "off" });
+    const results = el("ul", { class: "results", role: "listbox", "aria-label": "Results" });
+    const dlg = el("div", { id: "searchdlg", class: "searchdlg", role: "dialog", "aria-modal": "true", "aria-label": "Search" },
+      el("div", { class: "panel" }, input, results, el("p", { class: "meta" }, "Enter opens the first result. Esc closes.")));
+    const close = () => { dlg.remove(); document.removeEventListener("keydown", onKey, true); };
+    const go = (href) => { close(); location.hash = href; };
+    let hits = [], sel = 0, seq = 0, timer;
+    const paint = () => results.replaceChildren(...(hits.length ? hits.map((h, i) => el("li", { role: "option", "aria-selected": String(i === sel) },
+      el("a", { href: h.href, onclick: (e) => { e.preventDefault(); go(h.href); } }, el("span", { class: "kind" }, h.type), el("span", { class: "t" }, el("strong", {}, h.title), el("br"), el("span", { class: "meta" }, h.sub)))))
+      : [el("li", { class: "meta empty" }, input.value.trim().length < 2 ? "Type at least two letters." : "No results.")]));
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (hits.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length; paint(); } }
+      else if (e.key === "Enter" && hits[sel]) { e.preventDefault(); go(hits[sel].href); }
+    };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const my = ++seq, v = input.value.trim();
+        const r = v.length < 2 ? { data: [] } : await api("GET", `/api/search?q=${encodeURIComponent(v)}`);
+        if (my !== seq) return;
+        hits = r.data || []; sel = 0; paint();
+      }, 180);
+    });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(dlg); paint(); input.focus();
+  }
+  document.addEventListener("keydown", (e) => {
+    if ($("app").hidden) return;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+    if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) { e.preventDefault(); openSearch(); }
+  });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-search]")) openSearch(); });
+  if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll(".searchbtn kbd").forEach((k) => { k.textContent = "⌘K"; });
+
   const routes = [
     [/^#\/?$/, "dashboard", viewDashboard],
     [/^#\/projects$/, "projects", viewProjects],
     [/^#\/project\/(\d+)$/, "projects", (m) => viewProject(m[1])],
     [/^#\/song\/(\d+)$/, "projects", (m) => viewSong(m[1])],
+    [/^#\/journal$/, "journal", viewJournal],
     [/^#\/notifications$/, "notifications", viewNotifications],
     [/^#\/settings$/, "settings", viewSettings],
   ];

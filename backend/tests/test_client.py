@@ -336,3 +336,27 @@ def test_song_list_reports_latest_published_version(ready):
     _, settings, admin, client = ready
     song = client.get("/api/client/songs").json()[0]
     assert song["version_no"] == 2 and song["sent_at"] and song["state"] in {"in_review", "to_mix", "mixing", "revision", "approved"}
+
+
+def test_journal_and_search(ready):
+    _, settings, admin, client = ready
+    sid = client.get("/api/client/songs").json()[0]["id"]
+    vid = client.get(f"/api/client/songs/{sid}").json()["latest_version_id"]
+    assert client.post(f"/api/client/versions/{vid}/comments", json={"at": 65, "body": "Vocal too dry here"}).status_code in (200, 201)
+    assert client.post(f"/api/client/songs/{sid}/approve", json={"version_id": vid, "note": "Love it"}).status_code == 200
+
+    events = admin.get("/api/journal").json()
+    kinds = {e["kind"] for e in events}
+    assert {"comment", "decision", "published"} <= kinds
+    comment = next(e for e in events if e["kind"] == "comment")
+    assert comment["who"] == "Alex" and "1:05" in comment["text"] and comment["detail"] == "Vocal too dry here"
+    assert next(e for e in events if e["kind"] == "decision")["text"].startswith("approved ")
+    assert all(e["kind"] == "comment" for e in admin.get("/api/journal?kind=comment").json())
+    assert [e["kind"] for e in admin.get("/api/journal?q=dry").json()] == ["comment"]
+
+    hits = admin.get("/api/search?q=song").json()
+    assert {"Song", "Comment"} - {h["type"] for h in hits} == {"Comment"} and all(h["href"].startswith("#/") for h in hits)
+    assert any(h["type"] == "Comment" for h in admin.get("/api/search?q=too dry").json())
+    assert admin.get("/api/search?q=x").json() == []  # too short
+    assert admin.get("/api/search?q=%25").json() == []  # LIKE wildcards are escaped
+    assert TestClient(admin.app, base_url=BASE).get("/api/journal").status_code == 401
