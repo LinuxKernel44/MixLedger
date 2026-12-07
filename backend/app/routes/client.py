@@ -169,13 +169,20 @@ def list_songs(ctx: dict = Depends(require_client), settings: Settings = Depends
     with db.open_db(settings.db_path) as conn:
         out = []
         for s in conn.execute(
-            """SELECT s.id, s.name, s.status FROM song s
+            """SELECT s.id, s.name, s.status,
+                      (SELECT v.version_no FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1 ORDER BY v.version_no DESC LIMIT 1) AS version_no,
+                      (SELECT v.label FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1 ORDER BY v.version_no DESC LIMIT 1) AS version_label,
+                      (SELECT v.published_at FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1 ORDER BY v.version_no DESC LIMIT 1) AS sent_at
+               FROM song s
                WHERE s.project_id = ? AND s.ignored = 0
                AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)
                ORDER BY s.name COLLATE NOCASE""",
             (ctx["project_id"],),
         ):
-            out.append({"id": s["id"], "name": s["name"], "status": client_mod.STATUS_LABELS[s["status"]], "state": s["status"]})
+            out.append({
+                "id": s["id"], "name": s["name"], "status": client_mod.STATUS_LABELS[s["status"]], "state": s["status"],
+                "version_no": s["version_no"], "version_label": s["version_label"] or "", "sent_at": s["sent_at"],
+            })
     return out
 
 

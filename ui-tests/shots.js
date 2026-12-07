@@ -16,7 +16,7 @@ const v = (id, no, x = {}) => ({ id, version_no: no, file: `Night Drive_v${no}.w
 const peaks = Array.from({ length: 300 }, (_, i) => 0.2 + 0.7 * Math.abs(Math.sin(i / 7) * Math.cos(i / 19)));
 const api = {
   "GET /api/client/me": { project: "Night Drive EP", name: "Nora", csrf: "c" },
-  "GET /api/client/songs": [{ id: 1, name: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", status: "Changes requested, in progress", state: "revision" }, { id: 2, name: "Paper Moons", status: "Ready for your review", state: "in_review" }, { id: 3, name: "Glass Hour", status: "Approved", state: "approved" }],
+  "GET /api/client/songs": [{ id: 1, name: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", status: "Changes requested, in progress", state: "revision", version_no: 2, version_label: "Brighter vocal", sent_at: "2026-12-06T10:00:00Z" }, { id: 2, name: "Paper Moons", status: "Ready for your review", state: "in_review", version_no: 1, version_label: "", sent_at: "2026-12-04T10:00:00Z" }, { id: 3, name: "Glass Hour", status: "Approved", state: "approved", version_no: 3, version_label: "", sent_at: "2026-12-01T10:00:00Z" }],
   "GET /api/client/songs/1": { id: 1, name: "Night Drive", status: "Ready for your review", state: "in_review", latest_version_id: 12, versions: [v(11, 1), v(12, 2, { label: "Brighter vocal", note: "Lifted the vocal and shortened the reverb tail." })], references: [{ id: 5, label: "Hit single", lufs: -8.2 }] },
   "GET /api/client/versions/12/stream": { url: "about:blank", lufs: -9.8 }, "GET /api/client/versions/12/peaks": { ready: true, duration: 218, peaks },
   "GET /api/client/versions/11/stream": { url: "about:blank", lufs: -11 }, "GET /api/client/versions/11/peaks": { ready: true, duration: 218, peaks },
@@ -37,7 +37,7 @@ const api = {
 const pages = [
   ["login", "/", null, (p) => p.route("**/api/auth/me", (r) => r.fulfill({ status: 401, json: { detail: "x" } }))],
   ["admin-dashboard", "/#/", "#view h1, #view h2"], ["admin-projects", "/#/projects", "#view .list"], ["admin-song", "/#/song/1", ".mixplayer"],
-  ["client-home", "/c/#/", "#view .tile"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"],
+  ["client-home", "/c/#/", "#view .songrow"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"],
 ];
 const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900]];
 (async () => {

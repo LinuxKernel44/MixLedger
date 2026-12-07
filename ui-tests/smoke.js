@@ -101,7 +101,7 @@ const check = (cond, msg) => { if (!cond) { errors.push(`FAILED: ${msg}`); } els
   const noName = { ...clientRoutes, "GET /api/client/me": { body: { project: "Album", name: null, csrf: "c" } } };
   c = makeWindow("client.html", ["assets/player.js", "assets/client.js"], noName, "c/");
   await sleep(100);
-  check(text(c.w).includes("Enter your name"), "client: first visit asks for a name");
+  check(text(c.w).includes("What should we call you"), "client: first visit asks for a name");
   c.w.close();
 
   // expired link

@@ -330,3 +330,9 @@ def test_comment_rate_limit_uses_a_rolling_hour(ready):
             conn.execute("INSERT INTO comment(version_id, visitor_id, author_name, body, created_at) VALUES (?,?,?,?,?)",
                          (vid, vis, "Alex", "old", auth.now_iso(-__import__("datetime").timedelta(hours=2))))
     assert client.post(f"/api/client/versions/{vid}/comments", json={"at": 1, "body": "fresh"}).status_code == 201
+
+
+def test_song_list_reports_latest_published_version(ready):
+    _, settings, admin, client = ready
+    song = client.get("/api/client/songs").json()[0]
+    assert song["version_no"] == 2 and song["sent_at"] and song["state"] in {"in_review", "to_mix", "mixing", "revision", "approved"}

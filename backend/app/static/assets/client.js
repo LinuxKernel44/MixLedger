@@ -40,19 +40,29 @@
   const pill = (text, state) => el("span", { class: `pill ${state}` }, text);
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
+  const ago = (iso) => {
+    if (!iso) return "";
+    const d = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (d < 3600) return `${Math.max(1, Math.round(d / 60))} min ago`;
+    if (d < 86400) return `${Math.round(d / 3600)} h ago`;
+    return `${Math.round(d / 86400)} d ago`;
+  };
+  const versionTag = (s) => (s.version_no ? `Version ${s.version_no}${s.version_label ? ` · ${s.version_label}` : ""}` : "");
+
   // ------------------------------------------------------------ name prompt
   function viewName() {
-    const input = el("input", { maxlength: "40", required: "", autocomplete: "nickname", placeholder: "Your name" });
-    const form = el("form", { class: "card narrow", onsubmit: async (e) => {
+    const input = el("input", { maxlength: "40", required: "", autocomplete: "nickname", placeholder: "Your first name" });
+    const form = el("form", { class: "welcome", onsubmit: async (e) => {
       e.preventDefault();
       const r = await api("POST", "/api/client/identify", { name: input.value });
       if (r.ok) { me.name = r.data.name; $("who").textContent = me.name; route(); } else flash("Please enter a name.");
     } },
-      el("h3", {}, "Welcome"),
-      el("p", { class: "muted" }, `You've been invited to review mixes for “${me.project}”. Enter your name so your comments are labeled.`),
+      el("span", { class: "eyebrow" }, me.project),
+      el("h1", {}, "Welcome. ", el("em", {}, "What should we call you?")),
+      el("p", { class: "lead" }, "Your engineer invited you to listen to your mixes and say what you think. Your name labels your comments."),
       el("label", {}, "Your name", input), el("button", { type: "submit" }, "Continue"),
-      el("p", { class: "meta" }, "Your name and comments are visible to the engineer only. See the privacy notice above."));
-    setView(form);
+      el("p", { class: "meta" }, "Only your engineer sees your name and comments. ", el("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "Privacy notice")));
+    setView(form, footer());
     input.focus();
   }
 
@@ -60,22 +70,42 @@
   async function viewSongs() {
     const r = await api("GET", "/api/client/songs");
     const list = r.data || [];
+    const waiting = list.find((s) => s.state === "in_review");
+    const row = (s) => el("a", { class: "songrow", href: `#/song/${s.id}` },
+      el("span", { class: "name" }, el("strong", {}, s.name), el("br"), el("span", { class: "meta" }, [versionTag(s), s.sent_at ? `sent ${ago(s.sent_at)}` : ""].filter(Boolean).join(" · "))),
+      pill(s.status, s.state));
     setView(
-      el("h2", {}, "Songs ready for you"),
-      list.length ? el("div", { class: "grid" }, list.map((s) => el("a", { class: "tile", href: `#/song/${s.id}` },
-        el("strong", {}, s.name), el("br"), pill(s.status, s.state))))
+      el("section", { class: "hero" },
+        el("span", { class: "eyebrow" }, me.project),
+        el("h1", {}, `Hi ${me.name},`, el("br"), el("em", {}, "your mixes are here.")),
+        el("p", { class: "lead" }, "Listen, leave a comment at the exact second that matters, and tell your engineer when a mix is right.")),
+      waiting ? el("a", { class: "waiting", href: `#/song/${waiting.id}` },
+        el("div", {}, el("span", { class: "eyebrow accent" }, "Waiting for you"),
+          el("div", { class: "big" }, `${waiting.name} is ready for your review`),
+          el("div", { class: "meta" }, [versionTag(waiting), waiting.sent_at ? `sent ${ago(waiting.sent_at)}` : ""].filter(Boolean).join(" · "))),
+        el("span", { class: "btn" }, "Listen and review")) : null,
+      el("h2", {}, "Your songs"),
+      list.length ? el("div", { class: "card flush" }, list.map(row))
         : el("p", { class: "muted" }, "Nothing has been shared with you yet. Check back soon."),
+      el("section", { class: "steps", "aria-label": "How it works" },
+        el("h2", {}, "How it works"),
+        ...[["1", "Listen", "Press play. Compare with another version or a reference whenever you like."],
+            ["2", "Comment on a moment", "Your note attaches to the exact second you were listening to."],
+            ["3", "Approve or ask for changes", "One tap tells your engineer where you stand. It is recorded."]]
+          .map(([n, t, d]) => el("div", { class: "step" }, el("div", { class: "num" }, n), el("strong", {}, t), el("p", {}, d)))),
       footer(),
     );
   }
 
   function footer() {
     return el("div", { class: "footer meta" },
-      el("button", { class: "ghost small", onclick: async () => {
+      el("a", { href: "/privacy", target: "_blank", rel: "noopener" }, "Privacy notice"),
+      el("button", { class: "linklike", onclick: async () => {
         if (!confirm("Delete your name, comments and approvals now? This cannot be undone and ends your access on this device.")) return;
         await api("POST", "/api/client/forget");
-        setView(el("div", { class: "card narrow" }, el("h3", {}, "Your data was deleted"), el("p", { class: "muted" }, "You can close this page. Open your link again if you want to take part again.")));
-      } }, "Delete my data"));
+        setView(el("div", { class: "welcome" }, el("h1", {}, "Your data ", el("em", {}, "was deleted")), el("p", { class: "lead" }, "You can close this page. Open your link again if you want to take part again.")));
+      } }, "Delete my data"),
+      el("span", {}, "No tracking, no ads. One cookie keeps you signed in to this link."));
   }
 
   // ------------------------------------------------------------ player
@@ -116,35 +146,46 @@
       await st.player.setCompare({ kind: isRef ? "reference" : "version", id, label: isRef ? `Reference: ${src.label}` : shortName(src) });
     }
 
-    const commentBox = el("textarea", { maxlength: "2000", placeholder: "Your feedback at the current position…", "aria-label": "Comment" });
-    const stamp = el("span", { class: "meta" }, "Comment at 0:00");
+    const commentBox = el("textarea", { maxlength: "2000", placeholder: "What do you hear at this moment?", rows: "3" });
+    const stamp = el("span", {}, "Comment at 0:00");
     st.player.root.addEventListener("click", () => { stamp.textContent = `Comment at ${MixPlayer.fmt(st.player.time())}`; });
     const timer = setInterval(() => { stamp.textContent = `Comment at ${MixPlayer.fmt(st.player.time())}`; }, 500);
     st.timer = timer;
     const note = el("input", { maxlength: "1000", placeholder: "Optional note with your decision", "aria-label": "Note" });
 
     st.refresh = () => { refreshCompareOptions(); };
+    const approved = song.state === "approved";
+    const decideBox = el("div", { class: "decision" }, note,
+      el("button", { class: "good", onclick: () => decide("approve", note.value) }, "Approve this mix"),
+      el("button", { class: "warn", onclick: () => decide("request-changes", note.value) }, "Request changes"));
+    const decision = el("aside", { class: "card decide", "aria-labelledby": "decide-title" },
+      el("h3", { id: "decide-title" }, approved ? "Approved. Thank you." : "Your decision"),
+      approved
+        ? el("div", {}, el("p", { class: "meta" }, "Your engineer has been told. Changed your mind?"),
+            el("button", { class: "ghost", onclick: (e) => { e.target.hidden = true; decideBox.hidden = false; } }, "Change my answer"))
+        : el("p", { class: "meta" }, "Tell your engineer where you stand on the latest version. You can add a note."),
+      approved ? Object.assign(decideBox, { hidden: true }) : decideBox);
     setView(
-      el("a", { href: "#/" }, "← All songs"),
-      el("div", { class: "row" }, el("h3", {}, song.name), pill(song.status, song.state)),
-      el("div", { class: "row" }, el("label", {}, "Version", versionSelect),
-        song.references.length || song.versions.length > 1 ? el("label", {}, "Compare with", compareSelect) : null),
-      noteBox,
-      st.player.root,
-      el("h2", {}, "Feedback"),
-      commentBox,
-      el("div", { class: "row" }, el("button", { onclick: async () => {
-        const body = commentBox.value.trim();
-        if (!body) return;
-        const x = await api("POST", `/api/client/versions/${st.version.id}/comments`, { at: st.player.time(), body });
-        if (x.ok) { commentBox.value = ""; await loadComments(); } else flash((x.data && x.data.detail) || "Could not post your comment.");
-      } }, "Add comment"), stamp),
-      st.list,
-      el("h2", {}, "Your decision"),
-      el("p", { class: "meta" }, "Decisions apply to the latest version."),
-      el("div", { class: "decision" }, note,
-        el("button", { class: "good", onclick: () => decide("approve", note.value) }, "Approve this mix"),
-        el("button", { class: "warn", onclick: () => decide("request-changes", note.value) }, "Request changes")),
+      el("a", { class: "back", href: "#/" }, "← All songs"),
+      el("header", { class: "songhead" },
+        el("span", { class: "eyebrow" }, `${me.project} · ${versionLabel(song.versions.find((v) => v.id === song.latest_version_id))}`),
+        el("h1", {}, song.name), pill(song.status, song.state)),
+      el("section", { class: "card playercard", "aria-label": "Player" },
+        el("div", { class: "pickers" }, el("label", {}, "Version", versionSelect),
+          song.references.length || song.versions.length > 1 ? el("label", {}, "Compare with", compareSelect) : null),
+        noteBox, st.player.root),
+      el("div", { class: "two" },
+        el("section", { "aria-labelledby": "fb-title" },
+          el("h3", { id: "fb-title" }, "Your comments"),
+          st.list,
+          el("label", { class: "composer" }, el("span", {}, stamp), commentBox),
+          el("button", { onclick: async () => {
+            const body = commentBox.value.trim();
+            if (!body) return;
+            const x = await api("POST", `/api/client/versions/${st.version.id}/comments`, { at: st.player.time(), body });
+            if (x.ok) { commentBox.value = ""; await loadComments(); } else flash((x.data && x.data.detail) || "Could not post your comment.");
+          } }, "Post comment")),
+        decision),
       footer(),
     );
     st.noteBox = noteBox;
@@ -174,7 +215,7 @@
     st.comments = r.ok ? r.data : [];
     const top = st.comments.filter((c) => !c.parent_id);
     st.list.replaceChildren(...(top.length ? top.flatMap((c) => [renderComment(c, false), ...st.comments.filter((x) => x.parent_id === c.id).map((x) => renderComment(x, true))])
-      : [el("p", { class: "muted" }, "No comments yet.")]));
+      : [el("p", { class: "muted empty" }, "No comments yet. Pause where something stands out and write below.")]));
     st.player.redraw();
   }
 
