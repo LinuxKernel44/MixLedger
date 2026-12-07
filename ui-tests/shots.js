@@ -26,6 +26,11 @@ const api = {
   "GET /api/dashboard": { unread_notifications: 3, changes: [{ project_id: 1, project: "Night Drive EP", added: 2, modified: 1, deleted: 0, latest: "2026-12-07T09:00:00Z" }],
     next_up: [{ id: 1, name: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", project: "Live Sessions", status: "to_mix", status_changed_at: "2026-12-06T10:00:00Z" }], awaiting_client: [{ id: 2, name: "Another_Very_Long_Song_Name_Without_Any_Spaces", project: "Night Drive EP", status: "in_review", status_changed_at: "2026-12-04T10:00:00Z" }],
     progress: [{ id: 1, name: "Night Drive EP", songs: 5, approved: 1, in_review: 1, revision: 1, mixing: 2, to_mix: 0 }] },
+  "GET /api/journal": [
+    { kind: "comment", at: "2026-12-07T14:42:00Z", who: "Nora", text: "commented on Long_Song_Name_Final_Master_Version_For_Layout_Testing at 2:04", detail: "The pad swallows the vocal here. Can it sit lower?", song: "x", song_id: 1, project: "Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", project_id: 1 },
+    { kind: "decision", tone: "good", at: "2026-12-07T10:04:00Z", who: "Ilan", text: "approved Glass Hour v3", detail: "", song: "Glass Hour", song_id: 3, project: "Night Drive EP", project_id: 1 },
+    { kind: "files", at: "2026-12-06T10:04:00Z", who: "Dropbox", text: "added 2 files in Night Drive EP", detail: "", song: null, song_id: null, project: "Night Drive EP", project_id: 1 }],
+  "GET /api/search": [{ type: "Song", title: "Long_Song_Name_Final_Master_Version_For_Layout_Testing", sub: "Night Drive EP · to mix", href: "#/song/1" }],
   "GET /api/dropbox/status": { configured: true, connected: true, account: "David" }, "GET /api/projects": [{ id: 1, name: "Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", dropbox_path: "/Clients/Acme/Live_Sessions_Complete_Without_Any_Spaces_In_The_Name", baselined: true, file_count: 14, last_synced_at: "2026-12-07T09:00:00Z", unseen: 0 }],
   "GET /api/projects/archived": [{ id: 4, name: "Old EP", archived_at: "2025-12-12T00:00:00Z", hold: false, purged_at: null, visitors: 2, purge_on: "2026-12-14" }],
   "GET /api/songs/1": { id: 1, name: "Night Drive", status: "revision", status_changed_at: "2026-12-06T10:00:00Z", notes: "", ignored: false, project: { id: 1, name: "Night Drive EP" }, files: [], checklist: [{ id: 1, label: "Balance", done: true }, { id: 2, label: "Bounce", done: false }], events: [] },
@@ -36,7 +41,7 @@ const api = {
 };
 const pages = [
   ["login", "/", null, (p) => p.route("**/api/auth/me", (r) => r.fulfill({ status: 401, json: { detail: "x" } }))],
-  ["admin-dashboard", "/#/", "#view h1, #view h2"], ["admin-projects", "/#/projects", "#view .list"], ["admin-song", "/#/song/1", ".mixplayer"],
+  ["admin-dashboard", "/#/", "#view h1, #view h2"], ["admin-projects", "/#/projects", "#view .list"], ["admin-journal", "/#/journal", "#view .event"], ["admin-song", "/#/song/1", ".mixplayer"],
   ["client-home", "/c/#/", "#view .songrow"], ["client-song", "/c/#/song/1", ".mixplayer"], ["privacy", "/privacy", "h1"],
 ];
 const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900]];
@@ -63,6 +68,15 @@ const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900
       if (before.top + before.h > 844) errs.push('tab bar is below the visible screen: ' + JSON.stringify(before));
       if (before.top !== after.top) errs.push('tab bar moved while scrolling: ' + JSON.stringify({ before, after }));
       await page.screenshot({ path: path.join(out, `${name}-${sz}-scrolled.png`) });
+    }
+    if (name === 'admin-journal') {
+      await page.keyboard.press('Control+k'); await page.waitForSelector('#searchdlg input');
+      await page.fill('#searchdlg input', 'dans'); await page.waitForSelector('#searchdlg .results a');
+      const fits = await page.evaluate(() => { const r = document.querySelector('#searchdlg .panel').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+      if (!fits) errs.push('search panel does not fit the screen');
+      await page.screenshot({ path: path.join(out, `${name}-${sz}-search.png`) });
+      await page.keyboard.press('Escape');
+      if (await page.$('#searchdlg')) errs.push('Escape did not close the search');
     }
     const stray = await page.evaluate(() => /\bnull\b|undefined|NaN/.test(document.body.innerText));
     if (stray) errs.push('stray null/undefined/NaN text on page');

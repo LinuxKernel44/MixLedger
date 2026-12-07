@@ -43,15 +43,18 @@
   <div id="app" hidden>
     <header class="topbar">
       <a class="brand" href="#/">MixLedger</a>
-      <button id="logout-m" type="button" class="ghost small">Sign out</button>
+      <span class="topactions"><button type="button" class="ghost small" data-search aria-label="Search">Search</button>
+      <button id="logout-m" type="button" class="ghost small">Sign out</button></span>
     </header>
     <nav class="nav" aria-label="Studio">
       <a class="brand" href="#/">MixLedger</a>
       <a href="#/" data-nav="dashboard">Dashboard</a>
       <a href="#/projects" data-nav="projects">Projects</a>
+      <a href="#/journal" data-nav="journal" class="deskonly">Journal</a>
       <a href="#/notifications" data-nav="notifications"><span><span class="long">Notifications</span><span class="short">Alerts</span></span> <b id="badge" class="badge" hidden></b></a>
       <a href="#/settings" data-nav="settings">Settings</a>
       <span class="spacer"></span>
+      <button type="button" class="searchbtn" data-search>Search <kbd>Ctrl K</kbd></button>
       <span class="muted" id="who"></span>
       <button id="logout" type="button" class="ghost small">Sign out</button>
     </nav>
