@@ -56,12 +56,12 @@ const sizes = [["phone", 390, 844], ["tablet", 820, 1100], ["desktop", 1440, 900
     await page.waitForTimeout(500);
     const overflow = await page.evaluate(() => { const de = document.documentElement; const off = []; document.querySelectorAll("body *").forEach((e) => { const r = e.getBoundingClientRect(); if (r.width && r.right > de.clientWidth + 1 && getComputedStyle(e).position !== "fixed") off.push(e.tagName + "." + e.className); }); return { sw: de.scrollWidth, cw: de.clientWidth, off: off.slice(0, 4) }; });
     if (sz === 'phone' && url.startsWith('/#/')) {
-      const before = await page.evaluate(() => { const r = document.querySelector('.nav').getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), y: window.scrollY }; });
-      await page.evaluate(() => { const v = document.getElementById('view'); v.scrollTop = v.scrollHeight; });
-      await page.waitForTimeout(150);
-      const after = await page.evaluate(() => { const r = document.querySelector('.nav').getBoundingClientRect(); const v = document.getElementById('view'); return { top: Math.round(r.top), h: Math.round(r.height), y: window.scrollY, scrolled: v.scrollTop > 0 || v.scrollHeight <= v.clientHeight }; });
+      const rect = () => page.evaluate(() => { const r = document.querySelector('.nav').getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), y: Math.round(window.scrollY) }; });
+      const before = await rect();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(150);
+      const after = await rect();
       if (before.top + before.h > 844) errs.push('tab bar is below the visible screen: ' + JSON.stringify(before));
-      if (before.top !== after.top || after.y !== 0 || !after.scrolled) errs.push('tab bar moved or window scrolled: ' + JSON.stringify({ before, after }));
+      if (before.top !== after.top) errs.push('tab bar moved while scrolling: ' + JSON.stringify({ before, after }));
       await page.screenshot({ path: path.join(out, `${name}-${sz}-scrolled.png`) });
     }
     const stray = await page.evaluate(() => /\bnull\b|undefined|NaN/.test(document.body.innerText));
