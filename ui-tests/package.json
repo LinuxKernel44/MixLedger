@@ -1,0 +1,14 @@
+{
+  "name": "mixledger-ui-tests",
+  "private": true,
+  "description": "Browser-side tests for MixLedger: jsdom smoke test and Playwright layout checks.",
+  "scripts": {
+    "smoke": "node smoke.js",
+    "layout": "node shots.js ../.ui-shots",
+    "screenshots": "node readme-shots.js"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1",
+    "playwright": "^1.65.2"
+  }
+}
