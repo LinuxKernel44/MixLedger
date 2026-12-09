@@ -107,3 +107,63 @@ class DemoPlaybackBackend(private val repo: DemoStudioRepository) : PlaybackBack
     override suspend fun resolveComment(commentId: Long, resolved: Boolean): Boolean { repo.resolveComment(commentId, resolved); return true }
     override suspend fun deleteComment(commentId: Long) = repo.deleteComment(commentId)
 }
+
+/** The client's player: only what the link allows (published versions, shared references), with the visitor's own comments. */
+class ClientPlaybackBackend(private val api: ApiClient, override val scope: String) : PlaybackBackend {
+    override val canComment = true
+
+    override suspend fun sources(songId: Long): SongSources {
+        val d = api.get("api/client/songs/$songId", io.github.linuxkernel44.mixledger.data.client.ClientSongDetail.serializer())
+        return SongSources(
+            versions = d.versions.map { PlaySource(SourceKind.Version, it.id, versionLabel(it.versionNo, it.label), it.file, it.duration, it.lufs) },
+            references = d.references.map { PlaySource(SourceKind.Reference, it.id, it.label, "Reference", null, it.lufs) },
+        )
+    }
+
+    override suspend fun stream(source: PlaySource): StreamInfo {
+        val path = if (source.kind == SourceKind.Version) "api/client/versions/${source.id}/stream" else "api/client/references/${source.id}/stream"
+        val d = api.get(path, StreamDto.serializer())
+        return StreamInfo(d.url, d.lufs)
+    }
+
+    override suspend fun waveform(versionId: Long) = api.get("api/client/versions/$versionId/peaks", PeaksDto.serializer()).toWaveform()
+
+    override suspend fun comments(songId: Long, versionId: Long): List<CommentDto> =
+        api.get("api/client/versions/$versionId/comments", kotlinx.serialization.builtins.ListSerializer(CommentDto.serializer()))
+
+    override suspend fun addComment(versionId: Long, at: Double, body: String, parentId: Long?) {
+        api.post(
+            "api/client/versions/$versionId/comments", io.github.linuxkernel44.mixledger.data.client.CommentBody(at, body),
+            io.github.linuxkernel44.mixledger.data.client.CommentBody.serializer(), io.github.linuxkernel44.mixledger.data.client.CreatedDto.serializer(),
+        )
+    }
+
+    override suspend fun deleteComment(commentId: Long) {
+        api.delete("api/client/comments/$commentId", io.github.linuxkernel44.mixledger.data.net.OkDto.serializer())
+    }
+}
+
+/** Demo client: the same synthetic audio as the demo studio, restricted to what was published, and the client's own comments. */
+class DemoClientPlaybackBackend(private val repo: DemoStudioRepository, private val name: kotlinx.coroutines.flow.StateFlow<String?>) : PlaybackBackend {
+    private val audio = DemoPlaybackBackend(repo)
+    override val canComment = true
+    override val scope = "demo-client"
+
+    override suspend fun sources(songId: Long): SongSources {
+        val all = audio.sources(songId)
+        val published = repo.demoClientSongs().firstOrNull { it.id == songId }?.versions?.map { it.id }.orEmpty().toSet()
+        val sharedRefs = repo.demoPublishedReferences(songId).map { it.id }.toSet()
+        return SongSources(all.versions.filter { it.id in published }, all.references.filter { it.id in sharedRefs })
+    }
+
+    override suspend fun stream(source: PlaySource) = audio.stream(source)
+    override suspend fun waveform(versionId: Long) = audio.waveform(versionId)
+    override suspend fun comments(songId: Long, versionId: Long) =
+        repo.demoComments(versionId).map { it.copy(mine = !it.engineer && it.author == name.value) }
+
+    override suspend fun addComment(versionId: Long, at: Double, body: String, parentId: Long?) {
+        repo.demoClientComment(versionId, at, body, name.value ?: "Client")
+    }
+
+    override suspend fun deleteComment(commentId: Long) = repo.deleteComment(commentId)
+}

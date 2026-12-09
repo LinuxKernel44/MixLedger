@@ -1,0 +1,26 @@
+{
+  "references": [
+    {
+      "id": 1,
+      "label": "Warm reference",
+      "lufs": -11.5
+    }
+  ],
+  "id": 11,
+  "name": "Night Drive",
+  "status": "Ready for your review",
+  "state": "in_review",
+  "versions": [
+    {
+      "id": 100,
+      "version_no": 3,
+      "file": "Night Drive - v3.wav",
+      "published_at": "2026-12-08T20:11:33Z",
+      "duration": 90.0,
+      "label": "Warmer low end",
+      "note": "",
+      "lufs": -9.8
+    }
+  ],
+  "latest_version_id": 100
+}

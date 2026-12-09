@@ -7,6 +7,20 @@ import io.github.linuxkernel44.mixledger.AppContainer
 import io.github.linuxkernel44.mixledger.BuildConfig
 import io.github.linuxkernel44.mixledger.MixLedgerApp
 import io.github.linuxkernel44.mixledger.data.auth.AuthApi
+import io.github.linuxkernel44.mixledger.data.client.ClientMeDto
+import io.github.linuxkernel44.mixledger.data.client.ClientRepository
+import io.github.linuxkernel44.mixledger.data.client.DeliveryInfo
+import io.github.linuxkernel44.mixledger.data.client.DeliveryRepository
+import io.github.linuxkernel44.mixledger.data.client.DemoClientRepository
+import io.github.linuxkernel44.mixledger.data.client.DemoDeliveryRepository
+import io.github.linuxkernel44.mixledger.data.client.HttpClientRepository
+import io.github.linuxkernel44.mixledger.data.client.HttpDeliveryRepository
+import io.github.linuxkernel44.mixledger.data.client.LinkKind
+import io.github.linuxkernel44.mixledger.data.client.LinkResult
+import io.github.linuxkernel44.mixledger.data.client.SavedLink
+import io.github.linuxkernel44.mixledger.data.client.linkId
+import io.github.linuxkernel44.mixledger.data.client.parseLink
+import io.github.linuxkernel44.mixledger.data.net.ApiClient
 import io.github.linuxkernel44.mixledger.data.net.ApiErrorKind
 import io.github.linuxkernel44.mixledger.data.net.ApiException
 import io.github.linuxkernel44.mixledger.data.net.ScopedCookieJar
@@ -28,6 +42,15 @@ sealed interface Screen {
     data object Setup : Screen
     data class Login(val host: String) : Screen
     data class Studio(val username: String, val demo: Boolean, val host: String?) : Screen
+
+    /** A private project link: a client listening to mixes. */
+    data class Client(val linkId: String, val title: String, val host: String?, val demo: Boolean) : Screen
+
+    /** A private delivery link: the final files. */
+    data class Delivery(val linkId: String, val title: String, val host: String?, val demo: Boolean) : Screen
+
+    /** The link was turned off or has expired. */
+    data class LinkEnded(val message: String) : Screen
 }
 
 /** State of the form on the current onboarding screen. */
@@ -46,6 +69,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _form = MutableStateFlow(FormState())
     val form: StateFlow<FormState> = _form.asStateFlow()
 
+    private val _linkForm = MutableStateFlow(FormState())
+    val linkForm: StateFlow<FormState> = _linkForm.asStateFlow()
+
+    private val _links = MutableStateFlow(sessions.links())
+
+    /** Private links this device has opened, for the "Your links" list. */
+    val links: StateFlow<List<SavedLink>> = _links.asStateFlow()
+
+    /** The open private link's data (exactly one of these is set while a link is open). */
+    var client: ClientRepository? = null
+        private set
+    var delivery: DeliveryRepository? = null
+        private set
+    private var linkApi: ApiClient? = null
+    private var linkJar: ScopedCookieJar? = null
+    private var linkCsrf: String? = null
+    private var reopening = false
+
     private var server: HttpUrl? = null
     private var jar: ScopedCookieJar? = null
     private var csrf: String? = null
@@ -60,6 +101,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun restore() {
+        val active = sessions.activeLink?.let(sessions::link)
+        if (!sessions.load().demo && active?.serverUrl != null) {
+            showLink(active)
+            return
+        }
+        restoreHome()
+    }
+
+    /** The screen for the studio side of the app (never a private link). */
+    private fun restoreHome() {
         val saved = sessions.load()
         when {
             saved.demo -> startDemoInternal()
@@ -213,10 +264,190 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startDemoInternal() {
         auth = container.demoAuthApi()
-        studio = DemoStudioRepository().also { it.audioDir = java.io.File(getApplication<Application>().cacheDir, "demo-audio") }
+        // Keep the sample studio while the demo runs, so a client preview and the studio stay consistent.
+        if (studio !is DemoStudioRepository) {
+            studio = DemoStudioRepository().also { it.audioDir = java.io.File(getApplication<Application>().cacheDir, "demo-audio") }
+        }
         _form.value = FormState()
         _screen.value = Screen.Studio("alex", demo = true, host = null)
     }
 
     fun clearError() = _form.update { it.copy(error = null) }
+
+    // ---- private links ----------------------------------------------------------------------------------------------
+
+    /** The privacy notice of the server behind the open link. */
+    fun privacyUrlFor(host: String): String? {
+        val link = (_screen.value as? Screen.Client)?.linkId ?: (_screen.value as? Screen.Delivery)?.linkId
+        return link?.let(sessions::link)?.serverUrl?.resolve("privacy")?.toString()
+    }
+
+    fun clearLinkError() = _linkForm.update { it.copy(error = null) }
+
+    /** Opens what a client pasted (or tapped): a project link or a delivery link on any MixLedger server. */
+    fun openLink(text: String) {
+        if (_linkForm.value.busy) return
+        val parsed = when (val r = parseLink(text, BuildConfig.DEBUG)) {
+            is LinkResult.Ok -> r.link
+            is LinkResult.Invalid -> { _linkForm.value = FormState(error = r.reason); return }
+        }
+        _linkForm.value = FormState(busy = true)
+        viewModelScope.launch {
+            try {
+                val link = swapAndLoad(parsed.kind, parsed.server, parsed.token)
+                _linkForm.value = FormState()
+                sessions.saveLink(link)
+                _links.value = sessions.links()
+                showLink(link)
+            } catch (e: ApiException) {
+                _linkForm.value = FormState(error = linkProblem(e, parsed.server.host))
+            }
+        }
+    }
+
+    private fun linkProblem(e: ApiException, host: String) = when (e.kind) {
+        ApiErrorKind.Network -> "Could not reach $host. Check the link and your connection."
+        ApiErrorKind.NotFound, ApiErrorKind.Unauthorized -> "This link is not valid. It may have been turned off or have expired. Ask your engineer for a new one."
+        else -> e.message
+    }
+
+    private fun buildLinkApi(link: SavedLink): ApiClient {
+        val jar = container.linkJar(link.id).also { linkJar = it }
+        linkCsrf = link.csrf
+        return container.linkApi(link.serverUrl!!, jar, csrf = { linkCsrf }, onUnauthorized = { onLinkUnauthorized(link.id) }).also { linkApi = it }
+    }
+
+    /** Trades the secret token in the link for this device's session cookie, then reads who the link is for. */
+    private suspend fun swapAndLoad(kind: LinkKind, server: HttpUrl, token: String): SavedLink {
+        val id = linkId(server, token)
+        val jar = container.linkJar(id)
+        var csrf: String? = null
+        val api = container.linkApi(server, jar, csrf = { csrf }, onUnauthorized = {})
+        swapCookie(api, kind, token)
+        return when (kind) {
+            LinkKind.Client -> {
+                val me = api.get("api/client/me", ClientMeDto.serializer())
+                csrf = me.csrf
+                SavedLink(id, kind.path, server.toString(), token, title = me.project, project = me.project, name = me.name, csrf = me.csrf)
+            }
+            LinkKind.Delivery -> {
+                val info = api.get("api/delivery", DeliveryInfo.serializer())
+                SavedLink(id, kind.path, server.toString(), token, title = info.label, project = info.project)
+            }
+        }
+    }
+
+    private suspend fun swapCookie(api: ApiClient, kind: LinkKind, token: String) {
+        val noFollow = api.http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        api.execute(api.build("GET", "${kind.path}/$token", null), noFollow).close()
+    }
+
+    /** Shows a saved link with no network call: the screens load their own data (and the player can use its cache). */
+    private fun showLink(link: SavedLink) {
+        val api = buildLinkApi(link)
+        sessions.activeLink = link.id
+        val host = link.serverUrl?.host
+        client = null; delivery = null
+        _screen.value = when (link.linkKind) {
+            LinkKind.Client -> {
+                client = HttpClientRepository(api, link.project.ifEmpty { link.title }, link.name, scope = "client@${link.id}", store = container.playbackStore)
+                Screen.Client(link.id, link.title, host, demo = false)
+            }
+            LinkKind.Delivery -> {
+                delivery = HttpDeliveryRepository(api)
+                Screen.Delivery(link.id, link.title, host, demo = false)
+            }
+        }
+    }
+
+    fun openSavedLink(id: String) {
+        val link = sessions.link(id) ?: return
+        if (link.serverUrl == null) return removeLink(id)
+        showLink(link)
+    }
+
+    /** The server said the session cookie is no good: renew it with the saved token, or end the link if it was turned off. */
+    private fun onLinkUnauthorized(id: String) {
+        if (reopening) return
+        val link = sessions.link(id) ?: return
+        val api = linkApi ?: return
+        reopening = true
+        viewModelScope.launch {
+            try {
+                swapCookie(api, link.linkKind, link.token)
+                if (link.linkKind == LinkKind.Client) {
+                    val me = api.get("api/client/me", ClientMeDto.serializer())
+                    linkCsrf = me.csrf
+                    sessions.saveLink(link.copy(csrf = me.csrf, name = me.name))
+                }
+            } catch (e: ApiException) {
+                if (e.kind == ApiErrorKind.NotFound || e.kind == ApiErrorKind.Unauthorized) endLink(link)
+            } finally {
+                reopening = false
+            }
+        }
+    }
+
+    private fun endLink(link: SavedLink) {
+        engine.stop()
+        removeLink(link.id)
+        client = null; delivery = null
+        _screen.value = Screen.LinkEnded("This link was turned off or has expired. Ask your engineer for a new one.")
+    }
+
+    /** Leaves the open link (it stays in "Your links") and goes back to the studio side of the app. */
+    fun closeLink() {
+        engine.stop()
+        sessions.activeLink = null
+        client = null; delivery = null
+        linkApi = null
+        _linkForm.value = FormState()
+        _links.value = sessions.links()
+        restoreHome()
+    }
+
+    /** Removes a saved link from this device (it keeps working elsewhere; this only forgets it here). */
+    fun removeLink(id: String) {
+        container.linkJar(id).clear()
+        sessions.removeLink(id)
+        _links.value = sessions.links()
+    }
+
+    /** "Delete my data": the server erases the visitor's name, comments and approvals; then this device forgets the link. */
+    fun forgetClientData(onDone: (String?) -> Unit) {
+        val repo = client ?: return
+        val id = (_screen.value as? Screen.Client)?.linkId
+        viewModelScope.launch {
+            try {
+                repo.forget()
+                engine.stop()
+                forgetPlayerData()
+                if (id != null && id != DEMO_LINK) removeLink(id)
+                onDone(null)
+                closeLink()
+            } catch (e: ApiException) {
+                // A link that is already gone has nothing left to erase.
+                if (e.kind == ApiErrorKind.NotFound || e.kind == ApiErrorKind.Unauthorized) { if (id != null) removeLink(id); onDone(null); closeLink() } else onDone(e.message)
+            }
+        }
+    }
+
+    // ---- demo previews of the client side ---------------------------------------------------------------------------
+
+    fun previewClient() {
+        val demo = studio as? DemoStudioRepository ?: return
+        client = DemoClientRepository(demo)
+        delivery = null
+        _screen.value = Screen.Client(DEMO_LINK, demo.demoClientProject(), null, demo = true)
+    }
+
+    fun previewDelivery() {
+        delivery = DemoDeliveryRepository()
+        client = null
+        _screen.value = Screen.Delivery(DEMO_LINK, "Nora", null, demo = true)
+    }
+
+    private companion object {
+        const val DEMO_LINK = "demo"
+    }
 }

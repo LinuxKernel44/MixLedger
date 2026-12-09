@@ -46,6 +46,12 @@ class AppContainer(context: Context) {
     fun studioApi(server: HttpUrl, jar: ScopedCookieJar, csrf: () -> String?, onUnauthorized: () -> Unit) =
         ApiClient(server, baseHttp.newBuilder().cookieJar(jar).build(), csrf = csrf, onUnauthorized = onUnauthorized)
 
+    /** A private link gets its own cookie jar and API client, so two links (or a link and the studio) never share a session. */
+    fun linkJar(linkId: String) = ScopedCookieJar("link.$linkId", secureStore)
+
+    fun linkApi(server: HttpUrl, jar: ScopedCookieJar, csrf: () -> String?, onUnauthorized: () -> Unit) =
+        ApiClient(server, baseHttp.newBuilder().cookieJar(jar).build(), csrf = csrf, onUnauthorized = onUnauthorized)
+
     fun authApi(api: ApiClient, jar: ScopedCookieJar): AuthApi = HttpAuthApi(api, jar)
 
     fun demoAuthApi(): AuthApi = DemoAuthApi()

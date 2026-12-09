@@ -2,7 +2,7 @@
 
 Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose, with the same warm-paper design as the web app and a **Liquid Glass** interface on Android 13+ (a flat, web-faithful design on older versions).
 
-> **Status: under construction.** The design system, the Liquid Glass engine, its settings screen, the server setup, studio sign-in, the demo mode and the studio screens (dashboard, projects, songs, alerts, journal, search) and the audio player are in place. Client and delivery modes follow. The remaining screens are being built milestone by milestone. See the [changelog](../CHANGELOG.md).
+> **Status: under construction.** The design system, the Liquid Glass engine, its settings screen, the server setup, studio sign-in, the demo mode and the studio screens (dashboard, projects, songs, alerts, journal, search) the audio player, and the client and delivery modes are in place. The remaining screens are being built milestone by milestone. See the [changelog](../CHANGELOG.md).
 
 ## What is here
 
@@ -17,6 +17,7 @@ Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose,
 | `app/.../data` | Networking (OkHttp, scoped cookie jars, CSRF), encrypted session store, auth API with a demo implementation |
 | `app/.../data/studio` | Studio API models, the HTTP repository and an offline sample repository for the demo |
 | `app/.../playback`, `data/player`, `ui/player` | Media3 engine (two players in step for A/B), media session service, offline cache, waveform, mini and full player |
+| `app/.../data/client`, `ui/client` | Private links: parsing, saved links, client and delivery repositories, the client and delivery screens |
 | `app/.../ui/onboarding`, `ui/studio` | Server setup, sign-in, the signed-in shell and the studio screens |
 | `app/.../ui/gallery` | A design gallery that shows every component (debug aid) |
 

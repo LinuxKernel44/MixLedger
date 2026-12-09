@@ -12,6 +12,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.linuxkernel44.mixledger.data.GlassSettings
+import io.github.linuxkernel44.mixledger.ui.client.ClientShell
+import io.github.linuxkernel44.mixledger.ui.client.DeliveryShell
+import io.github.linuxkernel44.mixledger.ui.client.LinkEndedScreen
 import io.github.linuxkernel44.mixledger.ui.gallery.DesignGallery
 import io.github.linuxkernel44.mixledger.ui.onboarding.LoginScreen
 import io.github.linuxkernel44.mixledger.ui.onboarding.SetupScreen
@@ -34,12 +37,21 @@ fun AppRoot(
 ) {
     val screen by vm.screen.collectAsState()
     val form by vm.form.collectAsState()
+    val linkForm by vm.linkForm.collectAsState()
+    val links by vm.links.collectAsState()
     var overlay by rememberSaveable { mutableStateOf(Overlay.None) }
+
+    // The privacy notice is a web page on the engineer's server (nothing to open in the demo).
+    fun privacyUrl(host: String?, demo: Boolean): String? = if (demo || host == null) null else vm.privacyUrlFor(host)
 
     Box(Modifier.fillMaxSize()) {
         when (val s = screen) {
             Screen.Loading -> Box(Modifier.fillMaxSize().background(MixTheme.colors.bg))
-            Screen.Setup -> SetupScreen(form, onSubmit = vm::submitServer, onDemo = vm::startDemo, onEdit = vm::clearError)
+            Screen.Setup -> SetupScreen(
+                form, onSubmit = vm::submitServer, onDemo = vm::startDemo, onEdit = vm::clearError,
+                linkForm = linkForm, links = links, onOpenLink = vm::openLink, onOpenSaved = vm::openSavedLink,
+                onForgetSaved = vm::removeLink, onLinkEdit = vm::clearLinkError,
+            )
             is Screen.Login -> LoginScreen(s.host, form, onSubmit = vm::login, onChangeServer = vm::changeServer, onEdit = vm::clearError)
             is Screen.Studio -> StudioShell(
                 username = s.username,
@@ -54,8 +66,18 @@ fun AppRoot(
                     onThemeMode = onThemeMode,
                     onOpenGlassSettings = { overlay = Overlay.GlassSettings },
                     onOpenGallery = { overlay = Overlay.Gallery },
+                    onPreviewClient = vm::previewClient,
+                    onPreviewDelivery = vm::previewDelivery,
                 ),
             )
+            is Screen.Client -> ClientShell(
+                host = s.host, repo = checkNotNull(vm.client), engine = vm.engine,
+                privacyUrl = privacyUrl(s.host, s.demo), onClose = vm::closeLink, onForget = vm::forgetClientData,
+            )
+            is Screen.Delivery -> DeliveryShell(
+                host = s.host, repo = checkNotNull(vm.delivery), privacyUrl = privacyUrl(s.host, s.demo), onClose = vm::closeLink,
+            )
+            is Screen.LinkEnded -> LinkEndedScreen(s.message, onBack = vm::closeLink)
         }
         when (overlay) {
             Overlay.None -> Unit

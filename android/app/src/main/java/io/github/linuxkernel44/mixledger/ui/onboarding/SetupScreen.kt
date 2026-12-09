@@ -22,7 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.linuxkernel44.mixledger.data.client.LinkKind
+import io.github.linuxkernel44.mixledger.data.client.SavedLink
 import io.github.linuxkernel44.mixledger.ui.app.FormState
+import io.github.linuxkernel44.mixledger.ui.studio.ListRow
 import io.github.linuxkernel44.mixledger.ui.components.BrandLine
 import io.github.linuxkernel44.mixledger.ui.components.Eyebrow
 import io.github.linuxkernel44.mixledger.ui.components.GlassScaffold
@@ -41,9 +44,16 @@ fun SetupScreen(
     onSubmit: (String) -> Unit,
     onDemo: () -> Unit,
     onEdit: () -> Unit,
+    linkForm: FormState = FormState(),
+    links: List<SavedLink> = emptyList(),
+    onOpenLink: (String) -> Unit = {},
+    onOpenSaved: (String) -> Unit = {},
+    onForgetSaved: (String) -> Unit = {},
+    onLinkEdit: () -> Unit = {},
 ) {
     val c = MixTheme.colors
     var address by rememberSaveable { mutableStateOf("") }
+    var link by rememberSaveable { mutableStateOf("") }
     GlassScaffold { _ ->
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
@@ -73,15 +83,38 @@ fun SetupScreen(
                 if (form.error != null) MxText(form.error, color = c.accent, style = MixTheme.type.bodyStrong)
                 MxButton(if (form.busy) "Checking..." else "Continue", { onSubmit(address) }, enabled = !form.busy, fullWidth = true)
             }
+            if (links.isNotEmpty()) {
+                MxCard(padding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+                    Eyebrow("Your links", Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+                    links.forEachIndexed { i, l ->
+                        ListRow(
+                            l.title, first = i == 0, onClick = { onOpenSaved(l.id) },
+                            sub = (if (l.linkKind == LinkKind.Delivery) "Delivery" else "Project") + " · " + (l.serverUrl?.host ?: ""),
+                            trailing = { MxButton("Forget", { onForgetSaved(l.id) }, style = MxButtonStyle.Ghost, small = true) },
+                        )
+                    }
+                }
+            }
+            MxCard {
+                MxText("Are you a client?", style = MixTheme.type.bodyStrong)
+                MxText("Paste the private link your engineer sent you. You don't need an account.", color = c.body, style = MixTheme.type.meta)
+                MxTextField(
+                    value = link,
+                    onValueChange = { link = it; onLinkEdit() },
+                    label = "Private link",
+                    placeholder = "https://.../p/...",
+                    isError = linkForm.error != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                    keyboardActions = KeyboardActions(onGo = { onOpenLink(link) }),
+                )
+                if (linkForm.error != null) MxText(linkForm.error, color = c.accent, style = MixTheme.type.bodyStrong)
+                MxButton(if (linkForm.busy) "Opening..." else "Open link", { onOpenLink(link) }, enabled = !linkForm.busy, style = MxButtonStyle.Ghost, icon = MxIcons.Link, fullWidth = true)
+            }
             MxCard {
                 MxText("Just looking around?", style = MixTheme.type.bodyStrong)
                 MxText("Try the demo with sample projects. No server, no account, nothing leaves your phone.", color = c.body, style = MixTheme.type.meta)
                 MxButton("Try the demo", onDemo, style = MxButtonStyle.Ghost, icon = MxIcons.Sparkle, fullWidth = true)
             }
-            MxText(
-                "Are you a client? You don't need an account. Open the private link your engineer sent you.",
-                style = MixTheme.type.meta, color = c.muted,
-            )
         }
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,18 +123,21 @@ class StudioEnv(
 
 val LocalStudio = staticCompositionLocalOf<StudioEnv> { error("StudioEnv not provided") }
 
+/** Bumped by a shell to make every visible [rememberResource] load again (after a change, or on "Refresh"). */
+val LocalReloadTick = compositionLocalOf { 0 }
+
 /** What a screen shows while it loads its data. */
 @Stable
 class Resource<T>(val value: T?, val loading: Boolean, val error: String?, val reload: () -> Unit)
 
 @Composable
 fun <T> rememberResource(vararg keys: Any?, block: suspend () -> T): Resource<T> {
-    val env = LocalStudio.current
+    val tick = LocalReloadTick.current
     var value by remember(*keys) { mutableStateOf<T?>(null) }
     var error by remember(*keys) { mutableStateOf<String?>(null) }
     var loading by remember(*keys) { mutableStateOf(true) }
     var local by remember(*keys) { mutableIntStateOf(0) }
-    LaunchedEffect(*keys, env.tick, local) {
+    LaunchedEffect(*keys, tick, local) {
         loading = true
         try {
             value = block()

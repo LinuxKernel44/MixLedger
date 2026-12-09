@@ -14,6 +14,12 @@ repository is released.
 - Audio player: waveform with timestamped comments, A/B compare of two versions or a version and a reference track
   (played in step, optional loudness match), reference tracks, background playback with lock-screen controls and a
   mini player. Played audio is cached on the device, so a mix you already heard plays again offline.
+- Client mode: paste a private project link (`/p/...`), say your name, then listen, compare with references, comment at the
+  exact second, approve or request changes, delete your own comments, or erase your data. A renewed session is
+  fetched silently while the link is valid; a turned-off link ends cleanly.
+- Delivery mode: paste a delivery link (`/d/...`) to see the final files and download them through the system download
+  manager (saved in Downloads/MixLedger with the real file name). Links you opened are remembered in "Your links".
+- The demo can preview both pages (More > See what your clients see), consistent with the demo studio.
 
 ### Redesign: editorial-light design system
 - New design system (Inter, Instrument Serif, JetBrains Mono, all self-hosted) and responsive shell: sidebar on desktop,

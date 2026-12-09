@@ -231,6 +231,28 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
     internal fun demoReferences(songId: Long) = refs.filter { it.songId == songId }.map { DemoReference(it.id, it.label, it.file, it.duration, it.lufs) }
     internal fun demoVersionById(id: Long) = versions.first { it.id == id }.let { DemoVersion(it.id, it.no, it.label, it.file, it.duration, it.lufs ?: -10.0) }
     internal fun demoReferenceById(id: Long) = refs.first { it.id == id }.let { DemoReference(it.id, it.label, it.file, it.duration, it.lufs) }
+    /** What the demo client sees: songs of the first project that have a published version, with only those versions. */
+    internal fun demoClientSongs(): List<DemoClientSong> = songs.filter { it.projectId == 1L && !it.ignored }.mapNotNull { s ->
+        val vs = versions.filter { it.songId == s.id && it.published }.sortedBy { it.no }
+        if (vs.isEmpty()) null else DemoClientSong(s.id, s.name, s.status, vs.map { DemoVersion(it.id, it.no, it.label, it.file, it.duration, it.lufs ?: -10.0) }, ago(60 * 20))
+    }.sortedBy { it.name.lowercase() }
+    internal fun demoClientProject() = proj(1).name
+    internal fun demoPublishedReferences(songId: Long) = refs.filter { it.songId == songId && it.published }.map { DemoReference(it.id, it.label, it.file, it.duration, it.lufs) }
+
+    /** A client's comment (the engineer's replies come from [reply]). */
+    internal fun demoClientComment(versionId: Long, at: Double, body: String, author: String): Long {
+        val v = versions.first { it.id == versionId }
+        val id = ids.incrementAndGet()
+        v.comments += CommentDto(id, author, false, null, at, body.trim(), ago(0))
+        return id
+    }
+
+    internal fun demoDecide(songId: Long, versionId: Long, kind: String, note: String, author: String) {
+        val v = versions.first { it.id == versionId }
+        v.approvals += ApprovalDto(kind, note.trim(), ago(0), author)
+        sng(songId).apply { status = if (kind == "approved") SongStatus.Approved else SongStatus.Revision; changedMin = 0 }
+    }
+
     internal fun demoComments(versionId: Long) = versions.first { it.id == versionId }.comments.sortedBy { it.at }
 
     override suspend fun links(projectId: Long) = if (projectId == 1L) links.toList() else emptyList()
@@ -289,5 +311,6 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
     }
 }
 
+internal data class DemoClientSong(val id: Long, val name: String, val status: SongStatus, val versions: List<DemoVersion>, val sentAt: String)
 internal data class DemoVersion(val id: Long, val no: Int, val label: String?, val file: String, val duration: Double, val lufs: Double)
 internal data class DemoReference(val id: Long, val label: String, val file: String, val duration: Double, val lufs: Double)

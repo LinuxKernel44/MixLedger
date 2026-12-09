@@ -70,6 +70,8 @@ data class StudioActions(
     val onThemeMode: (ThemeMode) -> Unit,
     val onOpenGlassSettings: () -> Unit,
     val onOpenGallery: () -> Unit,
+    val onPreviewClient: () -> Unit = {},
+    val onPreviewDelivery: () -> Unit = {},
 )
 
 private val tabs = listOf(
@@ -142,7 +144,7 @@ fun StudioShell(
     LaunchedEffect(playerState.hasTrack) { if (!playerState.hasTrack) playerOpen = false }
     AskForNotifications(playerState.hasTrack)
 
-    CompositionLocalProvider(LocalStudio provides env) {
+    CompositionLocalProvider(LocalStudio provides env, LocalReloadTick provides env.tick) {
       Box(Modifier.fillMaxSize()) {
         GlassScaffold(
             topBar = {
@@ -197,7 +199,7 @@ fun StudioShell(
 }
 
 @Composable
-private fun BoxScope.ToastHost(message: String?) {
+internal fun BoxScope.ToastHost(message: String?) {
     if (message == null) return
     Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 92.dp, start = 24.dp, end = 24.dp)) {
         GlassSurface(glassPanel(22.dp)) {
@@ -228,6 +230,14 @@ private fun MoreTab(
         MxCard {
             Eyebrow("Studio")
             MxButton("Session journal", { env.push(Route.Journal) }, style = MxButtonStyle.Ghost, icon = MxIcons.List, fullWidth = true)
+        }
+        if (demo) {
+            MxCard {
+                Eyebrow("See what your clients see")
+                MxText("Preview the private pages a client opens from the link you send.", color = c.body, style = MixTheme.type.meta)
+                MxButton("Client view", actions.onPreviewClient, style = MxButtonStyle.Ghost, icon = MxIcons.Link, fullWidth = true)
+                MxButton("Final delivery", actions.onPreviewDelivery, style = MxButtonStyle.Ghost, icon = MxIcons.Download, fullWidth = true)
+            }
         }
         MxCard {
             Eyebrow("Appearance")
