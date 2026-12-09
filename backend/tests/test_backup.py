@@ -6,9 +6,9 @@ import sqlite3
 import tarfile
 
 import pytest
-
-from app import backup, db
 from test_client import FILES, env, sync_project  # noqa: F401
+
+from app import backup
 
 
 def key():
@@ -21,7 +21,8 @@ def test_encrypt_roundtrip_and_tamper_detection():
     assert b"hello" not in blob and backup.decrypt(k, blob) == b"hello"
     with pytest.raises(backup.BackupError):
         backup.decrypt(key(), blob)  # wrong key
-    tampered = bytearray(blob); tampered[-1] ^= 1
+    tampered = bytearray(blob)
+    tampered[-1] ^= 1
     with pytest.raises(backup.BackupError):
         backup.decrypt(k, bytes(tampered))
     with pytest.raises(backup.BackupError):
@@ -57,7 +58,8 @@ def test_extraction_rejects_unexpected_paths(tmp_path):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         data = b"x"
-        info = tarfile.TarInfo("../evil"); info.size = 1
+        info = tarfile.TarInfo("../evil")
+        info.size = 1
         tar.addfile(info, io.BytesIO(data))
     with pytest.raises(backup.BackupError):
         backup.extract_archive(buf.getvalue(), tmp_path / "out")
@@ -74,7 +76,8 @@ def test_run_backup_sends_and_records_status(env, tmp_path, monkeypatch):
         return hashlib.sha256(blob).hexdigest()
 
     monkeypatch.setattr(backup, "send", fake_send)
-    creds = tmp_path / "creds"; creds.mkdir()
+    creds = tmp_path / "creds"
+    creds.mkdir()
     cfg = {"MIXLEDGER_DATA_DIR": str(settings.data_dir), "MIXLEDGER_BACKUP_KEY": k, "MIXLEDGER_BACKUP_TARGET": "u@h",
            "CREDENTIALS_DIRECTORY": str(creds), "MIXLEDGER_ENV_FILE": str(tmp_path / "none.env")}
     result = backup.run_backup(cfg)
@@ -87,7 +90,8 @@ def test_run_backup_sends_and_records_status(env, tmp_path, monkeypatch):
 def test_failed_backup_records_error_and_keeps_last_success(env, tmp_path, monkeypatch):
     app, settings, admin = env
     k = base64.urlsafe_b64encode(os.urandom(32)).decode()
-    creds = tmp_path / "creds"; creds.mkdir()
+    creds = tmp_path / "creds"
+    creds.mkdir()
     cfg = {"MIXLEDGER_DATA_DIR": str(settings.data_dir), "MIXLEDGER_BACKUP_KEY": k, "MIXLEDGER_BACKUP_TARGET": "u@h",
            "CREDENTIALS_DIRECTORY": str(creds), "MIXLEDGER_ENV_FILE": str(tmp_path / "none.env")}
     monkeypatch.setattr(backup, "send", lambda *a, **kw: "x")  # checksum mismatch path is in send; here simulate success first

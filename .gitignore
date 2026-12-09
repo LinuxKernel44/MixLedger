@@ -1,8 +1,27 @@
+# Python
 __pycache__/
 *.pyc
 .venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node (ui-tests)
 node_modules/
-frontend/dist/
+.ui-shots/
+
+# Secrets and local data: never commit these
 *.env
+!.env.example
 *.db
 *.db-*
+*.mlb
+.data/
+
+# Build output and editors
+frontend/dist/
+.DS_Store
+.idea/
+.vscode/

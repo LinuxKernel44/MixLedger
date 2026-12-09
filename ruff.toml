@@ -1,0 +1,13 @@
+line-length = 140
+target-version = "py314"
+src = ["backend"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E501",  # long lines are fine in SQL strings and test fixtures
+  "B008",  # FastAPI dependencies are declared as call defaults: Depends(...)
+]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["F811"]  # pytest fixtures imported from sibling test modules

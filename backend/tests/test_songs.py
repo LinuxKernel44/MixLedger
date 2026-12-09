@@ -4,11 +4,11 @@ import time
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
+from test_sync import FakeDropbox, entry
 
 from app import auth, db, songs, sync
 from app.config import Settings
 from app.main import create_app
-from test_sync import FakeDropbox, deleted, entry
 
 PASSWORD = "correct horse battery staple"
 

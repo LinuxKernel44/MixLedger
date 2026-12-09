@@ -11,15 +11,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, auth, client, db, health, retention, sync, versions
+from . import __version__, auth, client, db, retention, sync, versions
 from .config import Settings, load_settings
 from .routes import admin_client as admin_client_routes
 from .routes import admin_media as admin_media_routes
 from .routes import auth as auth_routes
 from .routes import client as client_routes
 from .routes import delivery as delivery_routes
-from .routes import journal as journal_routes
 from .routes import dropbox as dropbox_routes
+from .routes import journal as journal_routes
 from .routes import projects as project_routes
 from .routes import songs as song_routes
 

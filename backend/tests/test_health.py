@@ -1,12 +1,13 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
+from test_client import FILES, env, sync_project  # noqa: F401
 
 from app import backup, db, health
-from test_client import FILES, env, sync_project  # noqa: F401
 
 
 def stamp(h):
-    return (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (datetime.now(UTC) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def report(settings):

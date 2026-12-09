@@ -6,7 +6,7 @@ import base64
 import hashlib
 import secrets
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 import httpx
@@ -118,7 +118,7 @@ def finish_oauth(
 
 def _expiry(token: dict) -> str:
     seconds = int(token.get("expires_in", 14400)) - 120  # refresh two minutes early
-    return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (datetime.now(UTC) + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Dropbox:

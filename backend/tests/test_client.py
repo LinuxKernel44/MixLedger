@@ -6,13 +6,12 @@ import time
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
+from test_sync import FakeDropbox, deleted, entry
 
-from app import auth, db
+from app import auth, db, sync, versions
 from app import dropbox as dbx_mod
-from app import sync, versions
 from app.config import Settings
 from app.main import create_app
-from test_sync import FakeDropbox, deleted, entry
 
 PASSWORD = "correct horse battery staple"
 BASE = "https://mixledger.test"
