@@ -43,3 +43,25 @@ def test_system_endpoint_requires_admin_and_works(env):
     from fastapi.testclient import TestClient
     assert TestClient(app, base_url="https://mixledger.test").get("/api/settings/system").status_code == 401
     assert "checks" in admin.get("/api/settings/system").json()
+
+
+def test_scheduler_completes_a_full_cycle(tmp_path):
+    """Regression: a route function named `health` once shadowed the health module, so every scheduler
+    cycle died after the Dropbox sync and the health alerts and the retention purge never ran."""
+    import os
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    settings = Settings(data_dir=tmp_path, base_url="https://mixledger.test", cookie_secure=True, master_key=os.urandom(32))
+    with TestClient(create_app(settings)):  # entering the context starts the lifespan, which wakes the scheduler
+        deadline = time.time() + 10
+        done = None
+        while time.time() < deadline and not done:
+            with db.open_db(settings.db_path) as conn:
+                done = conn.execute("SELECT value FROM app_setting WHERE key = 'retention_last_run'").fetchone()
+            time.sleep(0.2)
+    assert done, "the scheduler never reached the retention step"
