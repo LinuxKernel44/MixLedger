@@ -5,6 +5,12 @@ repository is released.
 
 ## Unreleased
 
+### Android app (in progress)
+- Kotlin and Compose app in `android/` with the web's warm-paper design, a dark twin, and Liquid Glass on Android 13+
+  (flat fallback on Android 8 to 12), plus dedicated Liquid Glass settings.
+- Server address entered at first launch, studio sign-in (password and authenticator or recovery code), encrypted session
+  storage (Android Keystore), per-scope cookie jars, and a demo mode that needs no server.
+
 ### Redesign: editorial-light design system
 - New design system (Inter, Instrument Serif, JetBrains Mono, all self-hosted) and responsive shell: sidebar on desktop,
   floating tab bar on phones; installable web app with manifest and icons.
