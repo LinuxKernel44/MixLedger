@@ -8,7 +8,6 @@ Group=mixledger
 WorkingDirectory=/opt/mixledger/backend
 EnvironmentFile=/etc/mixledger/mixledger.env
 Environment=MIXLEDGER_DATA_DIR=/srv/mixledger
-Environment=MIXLEDGER_BASE_URL=https://mixledger.example.com
 ExecStart=/opt/mixledger/venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 15630 --workers 1 --no-server-header --no-access-log --proxy-headers --forwarded-allow-ips 127.0.0.1
 UMask=0077
 Restart=on-failure

@@ -37,7 +37,7 @@ def load_settings() -> Settings:
         raise RuntimeError("MIXLEDGER_MASTER_KEY must decode to exactly 32 bytes")
     return Settings(
         data_dir=Path(os.environ.get("MIXLEDGER_DATA_DIR", "/srv/mixledger")),
-        base_url=os.environ.get("MIXLEDGER_BASE_URL", "https://mixledger.example.com").rstrip("/"),
+        base_url=os.environ.get("MIXLEDGER_BASE_URL", "http://localhost:8000").rstrip("/"),
         cookie_secure=os.environ.get("MIXLEDGER_COOKIE_SECURE", "true").lower() != "false",
         master_key=master_key,
         dropbox_app_key=os.environ.get("MIXLEDGER_DROPBOX_APP_KEY", ""),
