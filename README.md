@@ -130,6 +130,25 @@ All screenshots are generated from demo data (`ui-tests/mock-api.js`); nothing h
 The studio becomes a bottom tab bar on small screens, and can be installed to the home screen (web app manifest and icons included).
 </details>
 
+## Android app
+
+A native app (Kotlin and Jetpack Compose) in [`android/`](android/) covers the whole product: the studio, the client page
+and the final delivery. The server address is entered at first launch, so it works with any MixLedger instance, and a
+demo mode needs no server. Highlights: waveform player with timestamped comments and A/B compare, background playback
+with lock-screen controls, audio and lists kept for offline use, comments written offline sent when the connection
+returns, alerts without Google services, private links that open in the app, and refracting
+[Liquid Glass](https://github.com/Kyant0/AndroidLiquidGlass) on Android 13+ (a flat twin of the same design below that).
+Session data is stored encrypted with the Android Keystore. Build, signing and App Link setup: [android/README.md](android/README.md).
+
+<p align="center">
+  <img src="docs/screenshots/android-dashboard.png" alt="Studio dashboard in the Android app" width="170">
+  <img src="docs/screenshots/android-project.png" alt="A project in the Android app" width="170">
+  <img src="docs/screenshots/android-player.png" alt="The player with A/B compare and comments" width="170">
+  <img src="docs/screenshots/android-client.png" alt="The client page" width="170">
+  <img src="docs/screenshots/android-glass.png" alt="Liquid Glass settings" width="170">
+</p>
+<p align="center"><sub>Demo data, on an emulator with software rendering (real devices are smoother).</sub></p>
+
 ## Built with
 
 <table align="center">
@@ -212,11 +231,16 @@ is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 ## Testing
 
 ```bash
-make test          # 87 backend tests (auth, Dropbox sync, versions, client flow, retention, backups, security)
+make test          # 92 backend tests (auth, Dropbox sync, versions, client flow, retention, backups, security)
 make lint          # ruff
 make audit         # bandit + pip-audit
 make ui-install && make ui     # jsdom smoke test and real-browser layout checks (phone, tablet, desktop)
+make android-test              # Android unit tests (networking, offline queue, links, player logic)
+make android-ui-test           # Android UI tests on a device or emulator (drive the real app through the demo)
 ```
+
+The Android UI tests run in CI on an emulator and were also run by hand on Android 9 and 14, which covers the flat
+fallback and the glass path.
 
 CI runs all of it on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
@@ -234,6 +258,7 @@ MixLedger/
 │   │   ├── retention.py     12-month purge
 │   │   └── backup.py        encrypted off-site backups
 │   └── tests/               pytest suite
+├── android/                 Android app (Kotlin, Compose, Liquid Glass), unit and UI tests
 ├── ui-tests/                jsdom smoke test, Playwright layout checks, demo data
 ├── deploy/                  systemd units, nginx config, deploy script, backup receiver
 ├── docs/                    architecture, API, security model, operations, GDPR register
@@ -252,6 +277,7 @@ MixLedger/
 | [Deployment](docs/DEPLOYMENT.md) | From a blank VPS to a running instance |
 | [Operations](docs/OPERATIONS.md) | Backups, restore drill, retention, monitoring |
 | [GDPR register](docs/GDPR-register.md) | Record of processing activities (working draft) |
+| [Android app](android/README.md) | Build, signing, App Links, glass fallback |
 | [Changelog](CHANGELOG.md) | What changed, phase by phase |
 
 ## Status

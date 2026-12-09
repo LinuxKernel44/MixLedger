@@ -4,7 +4,7 @@ VENV ?= .venv
 BIN := $(VENV)/bin
 
 .DEFAULT_GOAL := help
-.PHONY: help install test lint audit ui ui-install screenshots assets check dev clean android android-test android-release
+.PHONY: help install test lint audit ui ui-install screenshots assets check dev clean android android-test android-ui-test android-release
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
@@ -41,6 +41,9 @@ android: ## Build the Android debug APK (android/app/build/outputs/apk/debug)
 
 android-test: ## Run the Android unit tests
 	cd android && ./gradlew :app:testDebugUnitTest
+
+android-ui-test: ## Run the Android UI tests on a connected device or emulator (the demo flow)
+	cd android && ./gradlew :app:connectedDebugAndroidTest
 
 android-release: ## Build the signed release APK (needs ~/.mixledger-signing, see android/README.md)
 	cd android && ./gradlew :app:assembleRelease

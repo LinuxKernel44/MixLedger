@@ -38,7 +38,9 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # once
 adb install -r app/build/outputs/apk/debug/MixLedger-*-debug.apk
 ```
 
-From the repository root, `make android` and `make android-test` do the same.
+From the repository root, `make android` and `make android-test` do the same. `make android-ui-test` (or
+`./gradlew :app:connectedDebugAndroidTest`) runs the UI tests on a connected device or emulator: they drive the real app
+through the demo, so no server is needed. CI runs them on an Android 14 emulator.
 
 The debug build installs next to a release build (its application ID ends in `.debug`).
 
@@ -55,6 +57,18 @@ keyPassword=...
 ```
 
 Without that file `assembleRelease` falls back to the debug key, so contributors can still build. Back the keystore up: if it is lost, installed copies can no longer be updated.
+
+## Releasing
+
+1. Bump `versionName` and `versionCode` in `app/build.gradle.kts` and note the change in `CHANGELOG.md`.
+2. `APP_LINK_HOST=your.domain make android-release` builds the shrunk, signed APK
+   (`app/build/outputs/apk/release/MixLedger-<version>.apk`). Check it with
+   `apksigner verify --print-certs`: the SHA-256 must match `MIXLEDGER_ANDROID_CERT_SHA256` on your server.
+3. Smoke-test the release build (R8 removes code, so a debug run is not enough): link, playback, a comment.
+4. `gh release create vX.Y.Z-android <apk> --notes ...`.
+
+The APK attached to the public GitHub releases is built for the placeholder host, so it is generic: a self-hoster who
+wants links to open in the app builds their own with `APP_LINK_HOST`, signed with their own key.
 
 ## Links that open in the app
 

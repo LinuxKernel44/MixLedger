@@ -5,7 +5,9 @@ repository is released.
 
 ## Unreleased
 
-### Android app (in progress)
+### Android app 1.0.0
+- First release. Unit tests (networking, offline queue, links, alerts, player), UI tests that drive the real app through the
+  demo (run in CI on an emulator and by hand on Android 9 and 14), and a release build checked for R8 shrinking.
 - Kotlin and Compose app in `android/` with the web's warm-paper design, a dark twin, and Liquid Glass on Android 13+
   (flat fallback on Android 8 to 12), plus dedicated Liquid Glass settings.
 - Server address entered at first launch, studio sign-in (password and authenticator or recovery code), encrypted session
