@@ -38,9 +38,9 @@ def envelope(n: int) -> list[float]:
     return out
 
 
-def banner(dark: bool) -> str:
-    bg, ink, muted, rest, accent = (("#14130F", "#F5F4EF", "#A19D90", "#4A473F", "#F0623A") if dark
-                                    else ("#F5F4EF", "#14130F", "#6B685F", "#CFCABB", "#B5340F"))
+def banner() -> str:
+    """One SVG for both themes: light colors by default, dark ones through prefers-color-scheme."""
+    bg, ink, muted, rest, accent = "var(--bg)", "var(--ink)", "var(--muted)", "var(--rest)", "var(--accent)"
     w, h = 1280, 380
     bars = envelope(78)
     x0, step, mid, maxh = 84, 14.2, 318, 64
@@ -58,6 +58,8 @@ def banner(dark: bool) -> str:
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="MixLedger: private mix review for audio engineers">
 <title>MixLedger</title>
 <style>{font_css()}
+:root{{--bg:#F5F4EF;--ink:#14130F;--muted:#6B685F;--rest:#CFCABB;--accent:#B5340F}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#14130F;--ink:#F5F4EF;--muted:#A19D90;--rest:#4A473F;--accent:#F0623A}}}}
 .b{{transform-box:fill-box;transform-origin:center}}
 @media (prefers-reduced-motion:no-preference){{.b{{animation:p 2.6s ease-in-out infinite}}}}
 @keyframes p{{0%,100%{{transform:scaleY(1)}}50%{{transform:scaleY(.62)}}}}
@@ -154,8 +156,7 @@ def languages() -> str:
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "banner-light.svg").write_text(banner(False), encoding="utf-8")
-    (OUT / "banner-dark.svg").write_text(banner(True), encoding="utf-8")
+    (OUT / "banner.svg").write_text(banner(), encoding="utf-8")
     (OUT / "how-it-works.svg").write_text(flow(), encoding="utf-8")
     (OUT / "languages.svg").write_text(languages(), encoding="utf-8")
     print("wrote", ", ".join(sorted(p.name for p in OUT.glob("*.svg"))))

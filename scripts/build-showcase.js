@@ -13,7 +13,7 @@ const showcase = `<body style="margin:0;width:1600px;height:900px;background:lin
 <div style="position:absolute;left:1040px;top:150px;width:240px;height:520px;border-radius:38px;background:#14130F;padding:9px;box-shadow:0 40px 80px -20px rgba(20,19,15,.45);box-sizing:border-box;transform:rotate(-3deg)"><img src="${shot("phone-client-song")}" style="width:222px;height:502px;border-radius:30px;object-fit:cover;object-position:top;display:block"></div>
 <div style="position:absolute;left:1310px;top:210px;width:240px;height:520px;border-radius:38px;background:#14130F;padding:9px;box-sizing:border-box;box-shadow:0 40px 80px -20px rgba(20,19,15,.45);transform:rotate(3deg)"><img src="${shot("phone-client-home")}" style="width:222px;height:502px;border-radius:30px;object-fit:cover;object-position:top;display:block"></div>
 </body>`;
-const social = `<body style="margin:0;width:1280px;height:640px;background:#F5F4EF;display:flex;align-items:center;justify-content:center"><img src="${asset("banner-light.svg")}" style="width:1280px"></body>`;
+const social = `<body style="margin:0;width:1280px;height:640px;background:#F5F4EF;display:flex;align-items:center;justify-content:center"><img src="${asset("banner.svg")}" style="width:1280px"></body>`;
 
 (async () => {
   const browser = await chromium.launch();
