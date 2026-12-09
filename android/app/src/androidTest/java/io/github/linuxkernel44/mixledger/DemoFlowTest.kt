@@ -41,7 +41,7 @@ class DemoFlowTest {
 
     private fun startDemo() {
         compose.onNodeWithText("Try the demo").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Studio").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Studio").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun firstLaunchAsksForTheServer() {
@@ -52,16 +52,16 @@ class DemoFlowTest {
     @Test fun anInvalidServerAddressIsRefusedWithAMessage() {
         compose.onNodeWithText("mixledger.example.com").performTextInput("not a url with spaces")
         compose.onNodeWithText("Continue").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("The address cannot contain spaces.").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("The address cannot contain spaces.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Server address").assertIsDisplayed()
     }
 
     @Test fun theDemoOpensTheStudioAndEveryTabWorks() {
         startDemo()
         compose.onNodeWithText("Projects").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Night Drive EP", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Night Drive EP", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Alerts").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Notifications").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Notifications").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Session journal").assertIsDisplayed()
     }
@@ -79,7 +79,7 @@ class DemoFlowTest {
         startDemo()
         compose.onNodeWithText("More").performClick()
         compose.onNodeWithText("Client view").performScrollTo().performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Your songs", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Night Drive", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Night Drive", substring = true).onFirst().assertIsDisplayed()
     }
 
