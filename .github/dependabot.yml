@@ -1,12 +1,21 @@
 version: 2
 updates:
+  # One grouped pull request per ecosystem keeps the queue short.
   - package-ecosystem: pip
     directory: /backend
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+    schedule: { interval: monthly }
+    groups:
+      python-dependencies:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /ui-tests
     schedule: { interval: monthly }
+    groups:
+      test-tooling:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      github-actions:
+        patterns: ["*"]
