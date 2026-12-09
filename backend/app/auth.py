@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pyotp
 from argon2 import PasswordHasher
@@ -25,7 +25,7 @@ MIN_PASSWORD_LENGTH = 12
 
 
 def now_iso(offset: timedelta | None = None) -> str:
-    moment = datetime.now(timezone.utc) + (offset or timedelta())
+    moment = datetime.now(UTC) + (offset or timedelta())
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 

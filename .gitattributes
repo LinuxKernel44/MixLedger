@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+docs/assets/*.svg linguist-generated=true
+docs/assets/icons/*.svg linguist-generated=false
+docs/screenshots/* linguist-generated=true
+docs/** linguist-documentation
+backend/app/static/assets/fonts/* linguist-vendored

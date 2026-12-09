@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import songs
@@ -19,13 +19,13 @@ SYNC_MAX_AGE_H = 3
 
 def _parse(ts: str | None) -> datetime | None:
     try:
-        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) if ts else None
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) if ts else None
     except ValueError:
         return None
 
 
 def collect(conn: sqlite3.Connection, data_dir: Path, now: datetime | None = None) -> dict:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     checks: list[dict] = []
 
     def add(key: str, ok: bool, label: str, detail: str) -> None:

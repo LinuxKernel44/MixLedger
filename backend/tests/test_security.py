@@ -71,5 +71,5 @@ def test_nginx_redacts_both_link_kinds_and_rate_limits_them():
     assert "map $uri $mixledger_logged_uri" in ctx  # decoded path: encoded variants are redacted too
     assert "limit_req_log_level notice" in site
     for kind in ("p", "d"):  # only the token URL is rate limited, never the landing page
-        block = re.search(r"location ~ \^/%s/\[\^/\]\+ \{(.*?)\}" % kind, site, re.S)
+        block = re.search(rf"location ~ \^/{kind}/\[\^/\]\+ \{{(.*?)\}}", site, re.S)
         assert block and "limit_req zone=mixledger_link" in block.group(1)

@@ -1,14 +1,11 @@
 import array
 import json
 
-import pytest
 from fastapi.testclient import TestClient
+from test_client import BASE, FILES, deleted, entry, env, new_client, ready, song_id, sync_project, version_ids  # noqa: F401
 
-from app import db
+from app import db, versions
 from app import dropbox as dbx_mod
-from app import versions
-from test_client import (BASE, FILES, deleted, entry, env, new_client, ready, song_id,  # noqa: F401
-                         sync_project, version_ids)
 
 LOUDNESS_LOG = """
   Integrated loudness:

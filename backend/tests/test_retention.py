@@ -1,15 +1,13 @@
-import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from test_client import BASE, FILES, env, new_client, ready, song_id, sync_project, version_ids  # noqa: F401
 
 from app import db, retention
-from app.config import Settings
-from test_client import BASE, FILES, env, new_client, ready, song_id, sync_project, version_ids  # noqa: F401
 
 
 def archive_at(settings, name, days_ago):
-    when = (datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    when = (datetime.now(UTC) - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
     with db.open_db(settings.db_path) as conn:
         conn.execute("UPDATE project SET archived_at = ? WHERE name = ?", (when, name))
 
@@ -72,7 +70,6 @@ def test_warning_then_purge_after_twelve_months(active):
     after = counts(settings)
     assert (after["visitor"], after["comment"], after["approval"], after["client_link"], after["client_session"]) == (0, 0, 0, 0, 0)
     assert after["song"] == before["song"]  # the engineer's own records stay
-    other_project_visitors = 0  # the second project never had any
     with db.open_db(settings.db_path) as conn:
         assert conn.execute("SELECT client_data_purged_at FROM project WHERE name='Client'").fetchone()[0] is not None
         assert conn.execute("SELECT COUNT(*) FROM mix_version WHERE published = 1 AND song_id IN (SELECT id FROM song WHERE project_id = (SELECT id FROM project WHERE name='Client'))").fetchone()[0] == 0

@@ -8,7 +8,7 @@ index (the engineer's own working records). A per-project hold ("keep") exempts 
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from . import songs
 from .auth import now_iso
@@ -29,7 +29,7 @@ def purge_date(archived_at: str) -> str:
 
 def effective_purge_date(archived_at: str, warned_at: str | None, now: datetime | None = None) -> str:
     """The earliest date deletion can happen: 12 months after archiving, but never before 7 days after a warning."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     due = datetime.strptime(archived_at, "%Y-%m-%dT%H:%M:%SZ") + timedelta(days=RETENTION_DAYS)
     base = datetime.strptime(warned_at, "%Y-%m-%dT%H:%M:%SZ") if warned_at else now.replace(tzinfo=None)
     return max(due, base + timedelta(days=MIN_NOTICE_DAYS)).strftime("%Y-%m-%d")
@@ -76,16 +76,16 @@ def run(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     A project is purged only when it is past its date AND the admin was warned at least 7 days earlier,
     so releasing a "keep" hold on an old project can never delete data without notice.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     result = {"warned": 0, "purged": 0}
     for p in conn.execute(
         """SELECT id, name, archived_at, purge_warned_at FROM project
            WHERE archived_at IS NOT NULL AND retention_hold = 0 AND client_data_purged_at IS NULL"""
     ).fetchall():
-        archived = datetime.strptime(p["archived_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        archived = datetime.strptime(p["archived_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         due = archived + timedelta(days=RETENTION_DAYS)
         warned = (
-            datetime.strptime(p["purge_warned_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) if p["purge_warned_at"] else None
+            datetime.strptime(p["purge_warned_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) if p["purge_warned_at"] else None
         )
         if now >= due and warned and now >= warned + timedelta(days=MIN_NOTICE_DAYS):
             purge_client_data(conn, p["id"])
