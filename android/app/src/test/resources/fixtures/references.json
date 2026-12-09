@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "label": "Warm reference",
+    "file": "ref.wav",
+    "size": 3000000,
+    "published": true,
+    "duration": 90.0,
+    "analyzed": true
+  }
+]

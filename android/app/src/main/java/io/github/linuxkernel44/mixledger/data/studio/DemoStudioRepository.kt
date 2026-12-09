@@ -11,6 +11,10 @@ import java.util.concurrent.atomic.AtomicLong
 class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : StudioRepository {
     override val isDemo = true
 
+    /** Where the synthetic audio is written; the app points this at its cache directory. */
+    var audioDir: java.io.File = java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "mixledger-demo-audio")
+    override val playback by lazy { io.github.linuxkernel44.mixledger.data.player.DemoPlaybackBackend(this) }
+
     private val ids = AtomicLong(1000)
     private fun ago(minutes: Long): String = clock().minus(minutes, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
     private fun ahead(days: Long): String = clock().plus(days, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString()
@@ -43,6 +47,11 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         S(23, 2, "Salt and Iron", SongStatus.InReview, 60 * 40),
     )
     private val versions = mutableListOf<V>()
+    private class R(val id: Long, val songId: Long, val label: String, val file: String, var published: Boolean, val duration: Double, val lufs: Double)
+    private val refs = mutableListOf(
+        R(201, 11, "Late-night synthwave reference", "Reference - Late Night.wav", true, 196.0, -8.4),
+        R(202, 12, "Warm acoustic reference", "Reference - Warm Room.wav", false, 175.0, -11.2),
+    )
     private val links = mutableListOf(
         LinkDto(31, "Nora", "https://demo.mixledger.example/p/demo-link-nora", ago(60 * 24 * 14), ahead(16), lastUsedAt = ago(60 * 5), visitors = 1),
         LinkDto(32, "Nora's manager", "https://demo.mixledger.example/p/demo-link-manager", ago(60 * 24 * 10), null, lastUsedAt = ago(60 * 24 * 2), visitors = 1),
@@ -193,6 +202,37 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
     }
     override suspend fun deleteComment(commentId: Long) { versions.forEach { v -> v.comments.removeAll { it.id == commentId } } }
 
+    override suspend fun deleteVersion(versionId: Long) { versions.removeAll { it.id == versionId } }
+    override suspend fun attachVersion(songId: Long, dropboxPath: String, label: String) {
+        val no = (versions.filter { it.songId == songId }.maxOfOrNull { it.no } ?: 0) + 1
+        versions += V(ids.incrementAndGet(), songId, no, dropboxPath.substringAfterLast('/'), label.trim().ifEmpty { null }, false, 168.0, -10.0)
+    }
+    override suspend fun references(songId: Long) = refs.filter { it.songId == songId }.map { ReferenceDto(it.id, it.label, it.file, 31_000_000, it.published, it.duration, true) }
+    override suspend fun addReference(songId: Long, dropboxPath: String, label: String) {
+        refs += R(ids.incrementAndGet(), songId, label.trim(), dropboxPath.substringAfterLast('/'), false, 180.0, -9.0)
+    }
+    override suspend fun publishReference(id: Long, published: Boolean) { refs.first { it.id == id }.published = published }
+    override suspend fun deleteReference(id: Long) { refs.removeAll { it.id == id } }
+    override suspend fun dropboxBrowse(path: String): DropboxBrowse = when (path) {
+        "", "/" -> DropboxBrowse("", listOf(DropboxEntry("folder", "Clients", "/Clients"), DropboxEntry("folder", "References", "/References")))
+        "/References" -> DropboxBrowse(path, listOf(
+            DropboxEntry("file", "Mood board - Dusk.wav", "/References/Mood board - Dusk.wav", 30_000_000),
+            DropboxEntry("file", "Mood board - Neon.mp3", "/References/Mood board - Neon.mp3", 9_000_000),
+        ))
+        else -> DropboxBrowse(path, listOf(
+            DropboxEntry("file", "Mix print - v4.wav", "$path/Mix print - v4.wav", 42_000_000),
+            DropboxEntry("file", "Alt mix - bright.wav", "$path/Alt mix - bright.wav", 42_000_000),
+        ))
+    }
+
+    /** Hooks for the demo audio backend. */
+    internal fun demoVersions(songId: Long) = versions.filter { it.songId == songId }.sortedBy { it.no }
+        .map { DemoVersion(it.id, it.no, it.label, it.file, it.duration, it.lufs ?: -10.0) }
+    internal fun demoReferences(songId: Long) = refs.filter { it.songId == songId }.map { DemoReference(it.id, it.label, it.file, it.duration, it.lufs) }
+    internal fun demoVersionById(id: Long) = versions.first { it.id == id }.let { DemoVersion(it.id, it.no, it.label, it.file, it.duration, it.lufs ?: -10.0) }
+    internal fun demoReferenceById(id: Long) = refs.first { it.id == id }.let { DemoReference(it.id, it.label, it.file, it.duration, it.lufs) }
+    internal fun demoComments(versionId: Long) = versions.first { it.id == versionId }.comments.sortedBy { it.at }
+
     override suspend fun links(projectId: Long) = if (projectId == 1L) links.toList() else emptyList()
     override suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String {
         val id = ids.incrementAndGet()
@@ -248,3 +288,6 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         return out
     }
 }
+
+internal data class DemoVersion(val id: Long, val no: Int, val label: String?, val file: String, val duration: Double, val lufs: Double)
+internal data class DemoReference(val id: Long, val label: String, val file: String, val duration: Double, val lufs: Double)

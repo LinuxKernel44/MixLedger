@@ -6,6 +6,7 @@ import io.github.linuxkernel44.mixledger.data.net.ApiErrorKind
 import io.github.linuxkernel44.mixledger.data.net.ApiException
 import io.github.linuxkernel44.mixledger.data.net.ScopedCookieJar
 import io.github.linuxkernel44.mixledger.data.secure.MemoryStore
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -39,6 +40,28 @@ class ApiClientTest {
     private fun json(body: String, code: Int = 200, vararg headers: Pair<String, String>) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body)
             .apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build()
+
+    @Test fun `response bodies are never read on the calling thread`() {
+        // Android throws NetworkOnMainThreadException when the main thread reads a socket. Bodies arrive in several pieces
+        // on a real network, so the read must happen on an I/O thread whatever thread calls the API.
+        val readers = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder().eventListener(object : okhttp3.EventListener() {
+            override fun responseBodyEnd(call: okhttp3.Call, byteCount: Long) { readers += Thread.currentThread().name }
+        }).build()
+        server.enqueue(json("""{"status":"ok","version":"0.1.0"}"""))
+        server.enqueue(json("""{"detail":"nope"}""", 409))
+        val caller = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "fake-main") }
+        val dispatcher = caller.asCoroutineDispatcher()
+        try {
+            runBlocking(dispatcher) {
+                val api = ApiClient(server.url("/"), client)
+                HttpAuthApi(api, jar).health()
+                try { api.get("api/anything", io.github.linuxkernel44.mixledger.data.net.HealthDto.serializer()) } catch (_: ApiException) {}
+            }
+        } finally { caller.shutdown() }
+        assertEquals(2, readers.size)
+        assertTrue("bodies were read on $readers", readers.none { it.startsWith("fake-main") })
+    }
 
     @Test fun `health parses the version`() = runBlocking {
         server.enqueue(json("""{"status":"ok","version":"0.1.0"}"""))

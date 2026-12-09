@@ -5,8 +5,15 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 
 /** The real server. Paths are relative to the server root, exactly as the web app calls them. */
-class HttpStudioRepository(private val api: ApiClient) : StudioRepository {
+class HttpStudioRepository(
+    private val api: ApiClient,
+    private val playbackStore: io.github.linuxkernel44.mixledger.data.player.PlaybackStore? = null,
+) : StudioRepository {
     override val isDemo = false
+    override val playback: io.github.linuxkernel44.mixledger.data.player.PlaybackBackend by lazy {
+        val live = io.github.linuxkernel44.mixledger.data.player.StudioPlaybackBackend(api, this, scope = "studio@${api.baseUrl.host}:${api.baseUrl.port}")
+        playbackStore?.let { io.github.linuxkernel44.mixledger.data.player.CachingPlaybackBackend(live, it) } ?: live
+    }
 
     private suspend inline fun <reified B> post(path: String, body: B?, serializer: kotlinx.serialization.KSerializer<B>) =
         api.post(path, body, serializer, AckResponse.serializer())
@@ -68,6 +75,18 @@ class HttpStudioRepository(private val api: ApiClient) : StudioRepository {
         api.patch("api/comments/$commentId", ResolveBody(resolved), ResolveBody.serializer(), AckResponse.serializer())
     }
     override suspend fun deleteComment(commentId: Long) { del("api/comments/$commentId") }
+
+    override suspend fun deleteVersion(versionId: Long) { del("api/versions/$versionId") }
+    override suspend fun attachVersion(songId: Long, dropboxPath: String, label: String) {
+        api.post("api/songs/$songId/versions", AttachVersionBody(dropboxPath, label), AttachVersionBody.serializer(), IdResponse.serializer())
+    }
+    override suspend fun references(songId: Long) = api.get("api/songs/$songId/references", ListSerializer(ReferenceDto.serializer()))
+    override suspend fun addReference(songId: Long, dropboxPath: String, label: String) {
+        api.post("api/songs/$songId/references", AttachReferenceBody(dropboxPath, label), AttachReferenceBody.serializer(), IdResponse.serializer())
+    }
+    override suspend fun publishReference(id: Long, published: Boolean) { post("api/references/$id/publish", PublishRefBody(published), PublishRefBody.serializer()) }
+    override suspend fun deleteReference(id: Long) { del("api/references/$id") }
+    override suspend fun dropboxBrowse(path: String) = api.get("api/dropbox/browse?path=${q(path)}", DropboxBrowse.serializer())
 
     override suspend fun links(projectId: Long) = api.get("api/projects/$projectId/links", ListSerializer(LinkDto.serializer()))
     override suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String =

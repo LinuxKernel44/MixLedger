@@ -1,6 +1,8 @@
 package io.github.linuxkernel44.mixledger.data.net
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -99,7 +101,8 @@ class ApiClient(
             throw ApiException(ApiErrorKind.Network, 0, "Could not reach the server. Check your connection.", e)
         }
         if (!response.isSuccessful && !response.isRedirect) {
-            val detail = response.use { parseDetail(it.body.string()) }
+            // Reading a body is blocking network I/O: never on the caller's (often the main) thread.
+            val detail = withContext(Dispatchers.IO) { response.use { parseDetail(it.body.string()) } }
             val kind = when (response.code) {
                 401 -> ApiErrorKind.Unauthorized
                 403 -> ApiErrorKind.Forbidden
@@ -114,12 +117,18 @@ class ApiClient(
         return response
     }
 
-    private fun <T> decode(response: Response, serializer: DeserializationStrategy<T>): T = response.use {
-        val text = it.body.string()
-        try {
-            json.decodeFromString(serializer, text)
-        } catch (e: SerializationException) {
-            throw ApiException(ApiErrorKind.Server, it.code, "The server sent an answer the app cannot read.", e)
+    private suspend fun <T> decode(response: Response, serializer: DeserializationStrategy<T>): T = withContext(Dispatchers.IO) {
+        response.use {
+            val text = try {
+                it.body.string()
+            } catch (e: IOException) {
+                throw ApiException(ApiErrorKind.Network, 0, "Could not reach the server. Check your connection.", e)
+            }
+            try {
+                json.decodeFromString(serializer, text)
+            } catch (e: SerializationException) {
+                throw ApiException(ApiErrorKind.Server, it.code, "The server sent an answer the app cannot read.", e)
+            }
         }
     }
 

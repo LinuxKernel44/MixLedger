@@ -10,6 +10,10 @@ repository is released.
   (flat fallback on Android 8 to 12), plus dedicated Liquid Glass settings.
 - Server address entered at first launch, studio sign-in (password and authenticator or recovery code), encrypted session
   storage (Android Keystore), per-scope cookie jars, and a demo mode that needs no server.
+- Studio screens: dashboard, projects, songs (versions, checklist, notes, files), alerts, journal, search.
+- Audio player: waveform with timestamped comments, A/B compare of two versions or a version and a reference track
+  (played in step, optional loudness match), reference tracks, background playback with lock-screen controls and a
+  mini player. Played audio is cached on the device, so a mix you already heard plays again offline.
 
 ### Redesign: editorial-light design system
 - New design system (Inter, Instrument Serif, JetBrains Mono, all self-hosted) and responsive shell: sidebar on desktop,

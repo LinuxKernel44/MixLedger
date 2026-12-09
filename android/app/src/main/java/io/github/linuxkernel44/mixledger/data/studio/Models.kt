@@ -210,6 +210,8 @@ data class CommentDto(
     val body: String,
     @SerialName("created_at") val createdAt: String? = null,
     val resolved: Boolean = false,
+    /** Client view only: the signed-in visitor wrote this comment (so can delete it). */
+    val mine: Boolean = false,
 )
 
 @Serializable
@@ -377,3 +379,51 @@ data class NewDelivery(
     @SerialName("expires_days") val expiresDays: Int? = null,
     val items: List<NewDeliveryItem>,
 )
+
+// ---- player ------------------------------------------------------------------------------------------------------
+
+@Serializable
+data class StreamDto(val url: String, val lufs: Double? = null)
+
+@Serializable
+data class PeaksDto(val ready: Boolean = false, val duration: Double? = null, val peaks: List<Float> = emptyList())
+
+@Serializable
+data class CompareDto(val versions: List<CompareVersion> = emptyList(), val references: List<CompareRef> = emptyList())
+
+@Serializable
+data class CompareVersion(
+    val id: Long,
+    @SerialName("version_no") val versionNo: Int,
+    val label: String? = null,
+    val file: String = "",
+    val duration: Double? = null,
+)
+
+@Serializable
+data class CompareRef(val id: Long, val label: String)
+
+/** A reference track attached to a song (studio view). */
+@Serializable
+data class ReferenceDto(
+    val id: Long,
+    val label: String,
+    val file: String = "",
+    val size: Long? = null,
+    @Serializable(with = LenientBoolean::class) val published: Boolean = false,
+    val duration: Double? = null,
+    @Serializable(with = LenientBoolean::class) val analyzed: Boolean = false,
+)
+
+@Serializable
+data class DropboxEntry(val kind: String, val name: String = "", val path: String = "", val size: Long? = null) {
+    val isFolder get() = kind == "folder"
+}
+
+@Serializable
+data class DropboxBrowse(val path: String = "", val entries: List<DropboxEntry> = emptyList())
+
+@Serializable data class AttachVersionBody(@SerialName("dropbox_path") val dropboxPath: String, val label: String = "")
+@Serializable data class AttachReferenceBody(@SerialName("dropbox_path") val dropboxPath: String, val label: String)
+@Serializable data class PublishRefBody(val published: Boolean)
+@Serializable data class PatchVersionBody(val label: String? = null, val note: String? = null)

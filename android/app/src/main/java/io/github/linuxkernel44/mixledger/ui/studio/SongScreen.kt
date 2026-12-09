@@ -44,7 +44,8 @@ fun SongScreen(pad: PaddingValues, id: Long) {
         Loaded(song) { s ->
             SongHeader(s)
             ChecklistSection(s)
-            VersionsSection(versions.value, versions.error, versions.reload)
+            VersionsSection(s, versions.value, versions.error, versions.reload)
+            ReferencesSection(s)
             FilesSection(s)
             SongNotes(s)
             SongDanger(s)
@@ -91,19 +92,56 @@ private fun ChecklistSection(s: SongDetail) {
 }
 
 @Composable
-private fun VersionsSection(list: List<VersionDto>?, error: String?, reload: () -> Unit) {
+private fun VersionsSection(song: SongDetail, list: List<VersionDto>?, error: String?, reload: () -> Unit) {
+    val env = LocalStudio.current
+    var adding by rememberSaveable { mutableStateOf(false) }
     Section("Mix versions") {
         when {
             list == null && error != null -> ErrorNote(error, reload)
             list == null -> LoadingNote()
             list.isEmpty() -> Muted("No mix versions yet. Versions appear when you add an audio file from Dropbox.")
-            else -> list.asReversed().forEach { VersionCard(it) }
+            else -> list.asReversed().forEach { VersionCard(song, it) }
         }
+        if (adding) DropboxFilePicker("Add a mix from Dropbox", "Add as a version", labelRequired = false, onClose = { adding = false }, onConfirm = { path, label ->
+            env.run(success = "Version added. Its waveform is prepared in the background.", block = { env.repo.attachVersion(song.id, path, label) }, after = { adding = false })
+        }) else MxButton("Add a version from Dropbox", { adding = true }, style = MxButtonStyle.Ghost, small = true, icon = MxIcons.Plus)
     }
 }
 
 @Composable
-private fun VersionCard(v: VersionDto) {
+private fun ReferencesSection(song: SongDetail) {
+    val env = LocalStudio.current
+    val refs = rememberResource("references", song.id) { env.repo.references(song.id) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    Section("Reference tracks") {
+        Muted("Other songs to compare your mix against. They are private until you share one, and clients can then use it in A/B.")
+        refs.value?.forEach { r ->
+            MxCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MxText(r.label, style = MixTheme.type.bodyStrong, modifier = Modifier.weight(1f))
+                    if (r.published) StatusPill("Shared with clients", PillTone.InReview) else Muted("Private")
+                }
+                Muted(listOfNotNull(r.file.ifEmpty { null }, sizeLabel(r.size).ifEmpty { null }, r.duration?.let { clock(it) }, if (!r.analyzed) "Measuring loudness..." else null).joinToString(" · "))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MxButton("Compare", { env.play(song.id, song.name, song.project.name, null, compareWith = "r${r.id}") }, small = true, icon = MxIcons.Compare)
+                    MxButton(if (r.published) "Stop sharing" else "Share with clients", {
+                        env.run(success = if (r.published) "No longer shared." else "Shared with clients.", block = { env.repo.publishReference(r.id, !r.published) })
+                    }, style = MxButtonStyle.Ghost, small = true)
+                    MxButton("Remove", {
+                        env.confirm(Confirm("Remove “${r.label}”?", "The file stays in Dropbox.", "Remove") { env.run(block = { env.repo.deleteReference(r.id) }) })
+                    }, style = MxButtonStyle.Ghost, small = true)
+                }
+            }
+        }
+        if (refs.value == null && refs.error != null) ErrorNote(refs.error, refs.reload)
+        if (adding) DropboxFilePicker("Add a reference from Dropbox", "Add reference", labelRequired = true, onClose = { adding = false }, onConfirm = { path, label ->
+            env.run(success = "Reference added.", block = { env.repo.addReference(song.id, path, label) }, after = { adding = false })
+        }) else MxButton("Add a reference track", { adding = true }, style = MxButtonStyle.Ghost, small = true, icon = MxIcons.Plus)
+    }
+}
+
+@Composable
+private fun VersionCard(song: SongDetail, v: VersionDto) {
     val env = LocalStudio.current
     val c = MixTheme.colors
     MxCard {
@@ -119,11 +157,17 @@ private fun VersionCard(v: VersionDto) {
                 color = if (a.kind == "approved") c.goodInk else c.accentInk, style = MixTheme.type.meta,
             )
         }
-        if (v.available) MxButton(
-            if (v.published) "Hide from clients" else "Send to client",
-            { env.run(success = if (v.published) "Hidden from clients." else "Sent to the client. The song is now in review.", block = { env.repo.publishVersion(v.id, !v.published) }) },
-            style = if (v.published) MxButtonStyle.Ghost else MxButtonStyle.Primary, small = true,
-        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (v.available) MxButton("Listen", { env.play(song.id, song.name, song.project.name, v.id) }, small = true, icon = MxIcons.Play, style = MxButtonStyle.Accent)
+            if (v.available) MxButton(
+                if (v.published) "Hide from clients" else "Send to client",
+                { env.run(success = if (v.published) "Hidden from clients." else "Sent to the client. The song is now in review.", block = { env.repo.publishVersion(v.id, !v.published) }) },
+                style = if (v.published) MxButtonStyle.Ghost else MxButtonStyle.Primary, small = true,
+            )
+            if (v.source == "manual") MxButton("Remove", {
+                env.confirm(Confirm("Remove v${v.versionNo}?", "Its comments are removed too. The file stays in Dropbox.", "Remove") { env.run(block = { env.repo.deleteVersion(v.id) }) })
+            }, style = MxButtonStyle.Ghost, small = true)
+        }
         val roots = v.comments.filter { it.parentId == null }
         if (roots.isNotEmpty()) {
             Eyebrow("Comments")

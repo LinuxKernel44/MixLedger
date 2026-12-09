@@ -2,6 +2,15 @@ package io.github.linuxkernel44.mixledger.ui.studio
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import io.github.linuxkernel44.mixledger.playback.MixEngine
+import io.github.linuxkernel44.mixledger.ui.player.AskForNotifications
+import io.github.linuxkernel44.mixledger.ui.player.FullPlayer
+import io.github.linuxkernel44.mixledger.ui.player.MiniPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -77,6 +86,7 @@ fun StudioShell(
     host: String?,
     demo: Boolean,
     repo: StudioRepository,
+    engine: MixEngine,
     themeMode: ThemeMode,
     actions: StudioActions,
 ) {
@@ -88,13 +98,15 @@ fun StudioShell(
     var toast by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var unread by remember { mutableIntStateOf(0) }
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    val playerState by engine.state.collectAsState()
 
     fun stackOf(raw: String) = raw.split("|").filter { it.isNotEmpty() }.mapNotNull(Route::decode)
     fun setStack(list: List<Route>) { stackState.value = list.joinToString("|") { it.encode() } }
     val stack = stackOf(stackState.value)
 
     // The env outlives recompositions, so its callbacks read the current stack when they run, not when they were made.
-    val env = remember(repo) {
+    val env = remember(repo, engine) {
         StudioEnv(
             repo = repo, scope = scope,
             push = { setStack(stackOf(stackState.value) + it) },
@@ -102,6 +114,8 @@ fun StudioShell(
             toast = { toast = it }, confirm = { confirm = it },
             copy = { label, text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, text))) } },
             openUrl = { uriHandler.openUri(it) },
+            engine = engine,
+            openPlayer = { playerOpen = true },
         )
     }
 
@@ -124,7 +138,12 @@ fun StudioShell(
         null -> tabs[tab].label
     }
 
+    // The player only exists while something is loaded.
+    LaunchedEffect(playerState.hasTrack) { if (!playerState.hasTrack) playerOpen = false }
+    AskForNotifications(playerState.hasTrack)
+
     CompositionLocalProvider(LocalStudio provides env) {
+      Box(Modifier.fillMaxSize()) {
         GlassScaffold(
             topBar = {
                 GlassTopBar(
@@ -138,7 +157,10 @@ fun StudioShell(
                 )
             },
             bottomBar = {
-                GlassTabBar(tabs.mapIndexed { i, t -> if (i == 2) t.copy(badge = unread) else t }, tab, { tab = it; setStack(emptyList()) })
+                Column {
+                    MiniPlayer(engine, onOpen = { playerOpen = true })
+                    GlassTabBar(tabs.mapIndexed { i, t -> if (i == 2) t.copy(badge = unread) else t }, tab, { tab = it; setStack(emptyList()) })
+                }
             },
             overlay = {
                 ToastHost(toast)
@@ -166,6 +188,11 @@ fun StudioShell(
                 }
             }
         }
+        AnimatedVisibility(playerOpen && playerState.hasTrack, Modifier.fillMaxSize(), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            BackHandler { playerOpen = false }
+            FullPlayer(engine, onClose = { playerOpen = false })
+        }
+      }
     }
 }
 

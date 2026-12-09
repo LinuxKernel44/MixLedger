@@ -5,6 +5,9 @@ interface StudioRepository {
     /** True for the offline demo: the UI hides what needs a real server (copying private links still works). */
     val isDemo: Boolean
 
+    /** Streams, waveforms and comments for the audio player. */
+    val playback: io.github.linuxkernel44.mixledger.data.player.PlaybackBackend
+
     suspend fun dashboard(): Dashboard
     suspend fun markChangesSeen()
 
@@ -39,6 +42,14 @@ interface StudioRepository {
     suspend fun reply(versionId: Long, parentId: Long?, at: Double, body: String)
     suspend fun resolveComment(commentId: Long, resolved: Boolean)
     suspend fun deleteComment(commentId: Long)
+
+    suspend fun deleteVersion(versionId: Long)
+    suspend fun attachVersion(songId: Long, dropboxPath: String, label: String)
+    suspend fun references(songId: Long): List<ReferenceDto>
+    suspend fun addReference(songId: Long, dropboxPath: String, label: String)
+    suspend fun publishReference(id: Long, published: Boolean)
+    suspend fun deleteReference(id: Long)
+    suspend fun dropboxBrowse(path: String): DropboxBrowse
 
     suspend fun links(projectId: Long): List<LinkDto>
     suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String

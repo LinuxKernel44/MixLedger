@@ -37,6 +37,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val container: AppContainer = (application as MixLedgerApp).container
     private val sessions = container.sessions
 
+    /** The shared audio player. Anything that ends the signed-in state stops it. */
+    val engine get() = container.engine
+
     private val _screen = MutableStateFlow<Screen>(Screen.Loading)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
@@ -86,7 +89,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val j = container.studioJar().also { jar = it }
         val api = container.studioApi(url, j, csrf = { csrf }, onUnauthorized = ::sessionExpired)
         auth = container.authApi(api, j)
-        studio = HttpStudioRepository(api)
+        studio = HttpStudioRepository(api, container.playbackStore)
     }
 
     private fun verifySession() {
@@ -106,6 +109,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun sessionExpired() {
         val host = server?.host ?: return
         if (_screen.value !is Screen.Studio || (_screen.value as Screen.Studio).demo) return
+        engine.stop()
         sessions.clearSignedIn()
         jar?.clear()
         csrf = null
@@ -164,7 +168,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Signing out removes what the player saved on this device (audio and the song details that go with it). */
+    private fun forgetPlayerData() {
+        engine.clearCache()
+        container.playbackStore.clear()
+    }
+
     fun logout() {
+        forgetPlayerData()
         val api = auth
         val wasDemo = (_screen.value as? Screen.Studio)?.demo == true
         sessions.clearSignedIn()
@@ -184,6 +195,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** "Change server": forget the address and the session. */
     fun changeServer() {
+        forgetPlayerData()
         val api = auth
         sessions.clearAll()
         csrf = null
@@ -201,7 +213,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startDemoInternal() {
         auth = container.demoAuthApi()
-        studio = DemoStudioRepository()
+        studio = DemoStudioRepository().also { it.audioDir = java.io.File(getApplication<Application>().cacheDir, "demo-audio") }
         _form.value = FormState()
         _screen.value = Screen.Studio("alex", demo = true, host = null)
     }

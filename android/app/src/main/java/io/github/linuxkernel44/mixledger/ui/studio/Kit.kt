@@ -85,7 +85,16 @@ class StudioEnv(
     val confirm: (Confirm) -> Unit,
     val copy: (label: String, text: String) -> Unit,
     val openUrl: (String) -> Unit,
+    val engine: io.github.linuxkernel44.mixledger.playback.MixEngine,
+    /** Opens the full player (after loading a song into it with [play]). */
+    val openPlayer: () -> Unit,
 ) {
+    /** Loads a song's mix into the shared player and opens the full-screen player. */
+    fun play(songId: Long, songName: String, subtitle: String, versionId: Long?, compareWith: String? = null) {
+        engine.open(io.github.linuxkernel44.mixledger.playback.TrackInfo(songId, songName, subtitle, repo.playback), versionId, autoplay = compareWith == null, compareWith = compareWith)
+        openPlayer()
+    }
+
     /** Bumped after changes so every visible list reloads. */
     var tick by mutableIntStateOf(0)
         private set
@@ -134,6 +143,7 @@ fun <T> rememberResource(vararg keys: Any?, block: suspend () -> T): Resource<T>
         } catch (e: ApiException) {
             error = e.message
         } catch (e: Exception) {
+            android.util.Log.w("StudioResource", "Load failed: ${e::class.java.simpleName}: ${e.message?.take(160)}")
             error = "Could not load this."
         }
         loading = false

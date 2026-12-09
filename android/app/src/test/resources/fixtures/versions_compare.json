@@ -1,0 +1,17 @@
+{
+  "versions": [
+    {
+      "id": 100,
+      "version_no": 3,
+      "label": "Warmer low end",
+      "file": "Night Drive - v3.wav",
+      "duration": 90.0
+    }
+  ],
+  "references": [
+    {
+      "id": 1,
+      "label": "Warm reference"
+    }
+  ]
+}

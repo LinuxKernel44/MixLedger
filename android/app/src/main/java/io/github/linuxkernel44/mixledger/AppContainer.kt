@@ -33,6 +33,14 @@ class AppContainer(context: Context) {
         }
         .build()
 
+    /** Last-known song sources, waveforms and comments for the player, so heard mixes open offline. */
+    val playbackStore = io.github.linuxkernel44.mixledger.data.player.PlaybackStore(java.io.File(appContext.cacheDir, "playback"))
+
+    /** The audio engine, shared by every screen and by the media service. */
+    val engine: io.github.linuxkernel44.mixledger.playback.MixEngine by lazy {
+        io.github.linuxkernel44.mixledger.playback.MixEngine(appContext, baseHttp.newBuilder().readTimeout(60, TimeUnit.SECONDS).build())
+    }
+
     fun studioJar() = ScopedCookieJar(STUDIO_SCOPE, secureStore)
 
     fun studioApi(server: HttpUrl, jar: ScopedCookieJar, csrf: () -> String?, onUnauthorized: () -> Unit) =
