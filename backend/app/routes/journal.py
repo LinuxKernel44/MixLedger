@@ -34,7 +34,7 @@ def timeline(conn, limit: int = 100, kind: str | None = None, q: str = "", since
                        s.id AS song_id, s.name AS song, p.id AS project_id, p.name AS project
                 FROM comment c JOIN mix_version v ON v.id = c.version_id JOIN song s ON s.id = v.song_id
                 JOIN project p ON p.id = s.project_id WHERE {live} {time_clause.format(col='c.created_at')}
-                ORDER BY c.created_at DESC LIMIT 400""", args).fetchall()
+                ORDER BY c.created_at DESC LIMIT 400""", args).fetchall()  # nosec B608: only constant fragments are interpolated, values are bound parameters
         add(rows, lambda r: {
             "kind": "comment", "at": r["at"], "who": "You" if r["is_engineer"] else r["author_name"],
             "text": ("replied on " if r["is_engineer"] else "commented on ") + r["song"] + ("" if r["parent_id"] else f" at {int(r['at_seconds'] // 60)}:{int(r['at_seconds'] % 60):02d}"),
@@ -44,7 +44,7 @@ def timeline(conn, limit: int = 100, kind: str | None = None, q: str = "", since
             f"""SELECT a.at, a.kind, a.note, vis.display_name AS who, v.version_no, s.id AS song_id, s.name AS song, p.id AS project_id, p.name AS project
                 FROM approval a JOIN visitor vis ON vis.id = a.visitor_id JOIN mix_version v ON v.id = a.version_id
                 JOIN song s ON s.id = a.song_id JOIN project p ON p.id = s.project_id
-                WHERE {live} {time_clause.format(col='a.at')} ORDER BY a.at DESC LIMIT 200""", args).fetchall()
+                WHERE {live} {time_clause.format(col='a.at')} ORDER BY a.at DESC LIMIT 200""", args).fetchall()  # nosec B608: only constant fragments are interpolated, values are bound parameters
         add(rows, lambda r: {
             "kind": "decision", "tone": "good" if r["kind"] == "approved" else "accent", "at": r["at"], "who": r["who"],
             "text": ("approved " if r["kind"] == "approved" else "requested changes on ") + f"{r['song']} v{r['version_no']}",
@@ -54,7 +54,7 @@ def timeline(conn, limit: int = 100, kind: str | None = None, q: str = "", since
             f"""SELECT v.published_at AS at, v.version_no, v.label, s.id AS song_id, s.name AS song, p.id AS project_id, p.name AS project
                 FROM mix_version v JOIN song s ON s.id = v.song_id JOIN project p ON p.id = s.project_id
                 WHERE v.published = 1 AND v.published_at IS NOT NULL AND {live} {time_clause.format(col='v.published_at')}
-                ORDER BY v.published_at DESC LIMIT 200""", args).fetchall()
+                ORDER BY v.published_at DESC LIMIT 200""", args).fetchall()  # nosec B608: only constant fragments are interpolated, values are bound parameters
         add(rows, lambda r: {
             "kind": "published", "at": r["at"], "who": "You", "text": f"published {r['song']} v{r['version_no']}",
             "detail": r["label"], "song": r["song"], "song_id": r["song_id"], "project": r["project"], "project_id": r["project_id"]})
@@ -62,7 +62,7 @@ def timeline(conn, limit: int = 100, kind: str | None = None, q: str = "", since
         rows = conn.execute(
             f"""SELECT substr(e.at, 1, 13) AS hour, MAX(e.at) AS at, e.kind, COUNT(*) AS n, p.id AS project_id, p.name AS project
                 FROM change_event e JOIN project p ON p.id = e.project_id
-                WHERE {live} {time_clause.format(col='e.at')} GROUP BY p.id, hour, e.kind ORDER BY at DESC LIMIT 200""", args).fetchall()
+                WHERE {live} {time_clause.format(col='e.at')} GROUP BY p.id, hour, e.kind ORDER BY at DESC LIMIT 200""", args).fetchall()  # nosec B608: only constant fragments are interpolated, values are bound parameters
         verb = {"added": "added", "modified": "modified", "deleted": "removed"}
         add(rows, lambda r: {
             "kind": "files", "at": r["at"], "who": "Dropbox", "text": f"{verb[r['kind']]} {r['n']} file{'' if r['n'] == 1 else 's'} in {r['project']}",

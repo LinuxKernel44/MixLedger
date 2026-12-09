@@ -76,7 +76,7 @@ def snapshot_db(db_path: Path, out_path: Path) -> dict:
         if snap.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise BackupError("The database snapshot failed its integrity check.")
         version = snap.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
-        counts = {t: snap.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("project", "song", "mix_version", "visitor", "comment")}
+        counts = {t: snap.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("project", "song", "mix_version", "visitor", "comment")}  # nosec B608: table names come from this fixed tuple
     finally:
         snap.close()
     return {"schema_version": version, "counts": counts}
@@ -174,7 +174,7 @@ def verify(blob: bytes, key: bytes, extract_to: Path | None = None) -> dict:
         try:
             integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
             admins = conn.execute("SELECT COUNT(*) FROM admin").fetchone()[0]
-            counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("project", "song", "mix_version", "visitor", "comment")}
+            counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("project", "song", "mix_version", "visitor", "comment")}  # nosec B608: table names come from this fixed tuple
         finally:
             conn.close()
         return {
