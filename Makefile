@@ -4,7 +4,7 @@ VENV ?= .venv
 BIN := $(VENV)/bin
 
 .DEFAULT_GOAL := help
-.PHONY: help install test lint audit ui ui-install screenshots assets check dev clean
+.PHONY: help install test lint audit ui ui-install screenshots assets check dev clean android android-test android-release
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
@@ -35,6 +35,15 @@ screenshots: ## Regenerate README screenshots and graphics from demo data
 	$(PY) scripts/build_readme_assets.py
 
 check: lint test audit ## Everything CI runs on the backend
+
+android: ## Build the Android debug APK (android/app/build/outputs/apk/debug)
+	cd android && ./gradlew :app:assembleDebug
+
+android-test: ## Run the Android unit tests
+	cd android && ./gradlew :app:testDebugUnitTest
+
+android-release: ## Build the signed release APK (needs ~/.mixledger-signing, see android/README.md)
+	cd android && ./gradlew :app:assembleRelease
 
 dev: ## Run the app locally on http://localhost:8000 (needs MIXLEDGER_* env, see .env.example)
 	cd backend && ../$(BIN)/uvicorn app.main:create_app --factory --reload

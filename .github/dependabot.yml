@@ -13,6 +13,12 @@ updates:
     groups:
       test-tooling:
         patterns: ["*"]
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: monthly }
+    groups:
+      android-dependencies:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

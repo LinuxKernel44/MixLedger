@@ -1,0 +1,66 @@
+# MixLedger for Android
+
+Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose, with the same warm-paper design as the web app and a **Liquid Glass** interface on Android 13+ (a flat, web-faithful design on older versions).
+
+> **Status: under construction.** The design system, the Liquid Glass engine and its settings screen are in place. The studio, player, client and delivery screens are being built milestone by milestone. See the [changelog](../CHANGELOG.md).
+
+## What is here
+
+| Path | What |
+|---|---|
+| `app/` | The application (`io.github.linuxkernel44.mixledger`) |
+| `liquidglass/` | Vendored [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) with a render-resolution option (see [NOTICE.md](NOTICE.md)) |
+| `app/.../ui/theme` | Design tokens copied from the web CSS (light) plus a dark twin, fonts, type scale |
+| `app/.../ui/glass` | The `glass()` modifier: real Liquid Glass when supported, flat panel otherwise |
+| `app/.../ui/components` | Buttons, chips, switch, slider, text field, cards, top and tab bars, dialogs, sheets, icons |
+| `app/.../ui/settings` | Liquid Glass settings (quality, resolution, refresh rate, roundness, droplet, blur, refraction...) |
+| `app/.../ui/gallery` | A design gallery that shows every component (debug aid) |
+
+## Requirements
+
+- JDK 21
+- Android SDK with platform `android-37.2` and build-tools `37.0.0` (`sdkmanager "platforms;android-37.2" "build-tools;37.0.0"`)
+- A device or emulator on Android 8.0 (API 26) or newer. Liquid Glass needs Android 13 (API 33) or newer.
+
+## Build and test
+
+```bash
+cd android
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # once
+./gradlew :app:testDebugUnitTest          # unit tests
+./gradlew :app:assembleDebug              # app/build/outputs/apk/debug/MixLedger-<version>-debug.apk
+adb install -r app/build/outputs/apk/debug/MixLedger-*-debug.apk
+```
+
+From the repository root, `make android` and `make android-test` do the same.
+
+The debug build installs next to a release build (its application ID ends in `.debug`).
+
+## Release signing
+
+Release APKs are signed with a dedicated key that is **never** stored in the repository.
+`app/build.gradle.kts` reads `~/.mixledger-signing/keystore.properties` (or the path in `KEYSTORE_PROPERTIES`):
+
+```properties
+storeFile=/home/you/.mixledger-signing/mixledger-release.jks
+storePassword=...
+keyAlias=mixledger
+keyPassword=...
+```
+
+Without that file `assembleRelease` falls back to the debug key, so contributors can still build. Back the keystore up: if it is lost, installed copies can no longer be updated.
+
+## Liquid Glass
+
+The glass comes from Kyant0's AndroidLiquidGlass. It needs AGSL runtime shaders (Android 13+). Every glass surface goes through one modifier, `Modifier.glass(shape, role)`:
+
+- **Supported and enabled**: the surface refracts and blurs the layer behind it.
+- **Otherwise**: it draws the flat panel of the web app (solid ink pills, hairline borders). Layouts are identical.
+
+Settings are applied live: *Settings → Liquid Glass* has the same controls as OpenLiquidLauncher (effects quality, effects resolution, refresh rate, roundness, droplet look, blur, refraction height and strength, surface opacity, chromatic dispersion).
+
+## Design notes
+
+- Colors, radii and type come from `backend/app/static/assets/app.css`, so web and app stay in step.
+- No Material 3: components are small and hand-made, so they can be glass.
+- Text is American English throughout.
