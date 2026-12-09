@@ -8,11 +8,13 @@ import kotlinx.serialization.builtins.serializer
 class HttpStudioRepository(
     private val api: ApiClient,
     private val playbackStore: io.github.linuxkernel44.mixledger.data.player.PlaybackStore? = null,
+    private val outbox: io.github.linuxkernel44.mixledger.data.player.Outbox? = null,
 ) : StudioRepository {
     override val isDemo = false
     override val playback: io.github.linuxkernel44.mixledger.data.player.PlaybackBackend by lazy {
         val live = io.github.linuxkernel44.mixledger.data.player.StudioPlaybackBackend(api, this, scope = "studio@${api.baseUrl.host}:${api.baseUrl.port}")
-        playbackStore?.let { io.github.linuxkernel44.mixledger.data.player.CachingPlaybackBackend(live, it) } ?: live
+        val cached = playbackStore?.let { io.github.linuxkernel44.mixledger.data.player.CachingPlaybackBackend(live, it) } ?: live
+        outbox?.let { io.github.linuxkernel44.mixledger.data.player.QueuingPlaybackBackend(cached, it, author = { "Engineer" }) } ?: cached
     }
 
     private suspend inline fun <reified B> post(path: String, body: B?, serializer: kotlinx.serialization.KSerializer<B>) =
@@ -110,4 +112,15 @@ class HttpStudioRepository(
         return api.get("api/journal?" + params.joinToString("&"), ListSerializer(JournalEvent.serializer()))
     }
     override suspend fun search(query: String) = api.get("api/search?q=${q(query.trim())}", ListSerializer(SearchHit.serializer()))
+
+    override suspend fun privacyContact() = api.get("api/settings/privacy", PrivacyDto.serializer()).contact
+    override suspend fun setPrivacyContact(contact: String) =
+        api.put("api/settings/privacy", PrivacyDto(contact), PrivacyDto.serializer(), PrivacyDto.serializer()).contact
+    override suspend fun checklistTemplate() = api.get("api/settings/checklist-template", ChecklistTemplateDto.serializer()).items
+    override suspend fun setChecklistTemplate(items: List<String>) =
+        api.put("api/settings/checklist-template", ChecklistTemplateDto(items), ChecklistTemplateDto.serializer(), ChecklistTemplateDto.serializer()).items
+    override suspend fun exportVisitor(id: Long): String =
+        prettyJson.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), api.get("api/visitors/$id/export", kotlinx.serialization.json.JsonElement.serializer()))
+
+    private val prettyJson = kotlinx.serialization.json.Json { prettyPrint = true }
 }

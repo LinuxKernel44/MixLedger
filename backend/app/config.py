@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,10 +22,30 @@ class Settings:
     login_ip_limit: int = 10  # failed attempts per IP per window
     login_user_limit: int = 5  # failed attempts per username per window
     login_window_minutes: int = 15
+    # SHA-256 fingerprints of the Android app's signing certificates ("AA:BB:..."), for verified App Links.
+    android_cert_sha256: tuple[str, ...] = ()
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "mixledger.db"
+
+
+_FINGERPRINT = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){31}$")
+
+
+def parse_fingerprints(raw: str) -> tuple[str, ...]:
+    """Comma-separated SHA-256 certificate fingerprints, normalized to upper case with colons. Bad values are an error."""
+    out = []
+    for part in raw.split(","):
+        value = part.strip().upper()
+        if not value:
+            continue
+        if ":" not in value and len(value) == 64:
+            value = ":".join(value[i : i + 2] for i in range(0, 64, 2))
+        if not _FINGERPRINT.match(value):
+            raise RuntimeError("MIXLEDGER_ANDROID_CERT_SHA256 must be comma-separated SHA-256 fingerprints (AA:BB:...)")
+        out.append(value)
+    return tuple(out)
 
 
 def load_settings() -> Settings:
@@ -42,4 +63,5 @@ def load_settings() -> Settings:
         master_key=master_key,
         dropbox_app_key=os.environ.get("MIXLEDGER_DROPBOX_APP_KEY", ""),
         dropbox_app_secret=os.environ.get("MIXLEDGER_DROPBOX_APP_SECRET", ""),
+        android_cert_sha256=parse_fingerprints(os.environ.get("MIXLEDGER_ANDROID_CERT_SHA256", "")),
     )

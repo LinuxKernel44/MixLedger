@@ -13,6 +13,10 @@ val signingProps = Properties().apply {
     val f = file(System.getenv("KEYSTORE_PROPERTIES") ?: "${System.getProperty("user.home")}/.mixledger-signing/keystore.properties")
     if (f.exists()) f.inputStream().use(::load)
 }
+
+// The host whose https://HOST/p/... and /d/... links open in the app (Android verifies it against the server's
+// /.well-known/assetlinks.json). Self-hosters set theirs here; the default is the documentation placeholder.
+val appLinkHost: String = System.getenv("APP_LINK_HOST") ?: signingProps.getProperty("appLinkHost") ?: "mixledger.example.com"
 val hasReleaseSigning = signingProps.getProperty("storeFile")?.let { file(it).exists() } == true
 
 android {
@@ -29,6 +33,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["appLinkHost"] = appLinkHost
     }
 
     signingConfigs {
@@ -95,6 +100,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
+    implementation(libs.work.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

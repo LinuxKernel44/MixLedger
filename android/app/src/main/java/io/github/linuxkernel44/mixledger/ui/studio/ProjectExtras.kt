@@ -103,6 +103,15 @@ fun VisitorsSection(projectId: Long) {
                     sub = "${v.link} · ${plural(v.comments, "comment")} · last seen ${relativeTime(v.lastSeenAt)}",
                     first = i == 0,
                     trailing = {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        MxButton("Export", {
+                            env.run(block = {
+                                val text = env.repo.exportVisitor(v.id)
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, "Data for ${v.displayName}").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                context.startActivity(android.content.Intent.createChooser(send, "Share data export").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            })
+                        }, style = MxButtonStyle.Ghost, small = true)
                         MxButton("Erase", {
                             env.confirm(Confirm("Erase ${v.displayName}?", "Deletes this visitor's name, comments and approvals. Use it to answer a data deletion request.", "Erase") { env.run(block = { env.repo.deleteVisitor(v.id) }) })
                         }, style = MxButtonStyle.Ghost, small = true)

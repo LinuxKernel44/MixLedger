@@ -204,6 +204,14 @@ class ClientContractTest {
         assertEquals("/api/client/identify", req.url.encodedPath); assertEquals("""{"name":"Nora"}""", req.body?.utf8())
     }
 
+    @Test fun `the accepted name is handed back so the saved link remembers it`() = runBlocking {
+        server.enqueue(json("""{"name":"Nora"}"""))
+        val remembered = mutableListOf<String>()
+        val r = HttpClientRepository(api(), "P", null, scope = "client@x", store = null, onIdentified = { remembered += it })
+        r.identify(" Nora ")
+        assertEquals(listOf("Nora"), remembered)
+    }
+
     @Test fun `approving and asking for changes go to their own endpoints`() = runBlocking {
         server.enqueue(json("""{"status":"Approved","state":"approved"}""")); server.enqueue(json("""{"status":"Changes requested, in progress","state":"revision"}"""))
         assertEquals("approved", repo().decide(11, 100, approve = true, note = " Love it ").state)

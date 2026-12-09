@@ -23,6 +23,7 @@ from .routes import journal as journal_routes
 from .routes import projects as project_routes
 from .routes import songs as song_routes
 
+ANDROID_PACKAGE = "io.github.linuxkernel44.mixledger"
 STATIC_DIR = Path(__file__).parent / "static"
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -156,6 +157,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(client_routes.api, prefix="/api/client")
     app.include_router(client_routes.pages)
     app.include_router(project_routes.activity_router, prefix="/api/activity")
+
+    @app.api_route("/.well-known/assetlinks.json", methods=["GET", "HEAD"], include_in_schema=False)
+    def asset_links() -> JSONResponse:
+        """Lets Android open this server's /p/ and /d/ links in the MixLedger app, once the signing key is configured."""
+        if not settings.android_cert_sha256:
+            return JSONResponse({"detail": "Not found."}, status_code=404)
+        return JSONResponse(
+            [{
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": ANDROID_PACKAGE,
+                    "sha256_cert_fingerprints": list(settings.android_cert_sha256),
+                },
+            }],
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     static_root = FRONTEND_DIST if (FRONTEND_DIST / "index.html").exists() else STATIC_DIR
     app.mount("/assets", StaticFiles(directory=static_root / "assets", check_dir=False), name="assets")

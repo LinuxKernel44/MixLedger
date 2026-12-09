@@ -267,6 +267,17 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
     override suspend fun visitors(projectId: Long) = if (projectId == 1L) visitors.toList() else emptyList()
     override suspend fun deleteVisitor(id: Long) { visitors.removeAll { it.id == id } }
 
+    private var privacy = "privacy@mixledger.example.com"
+    private var checklist = listOf("Mix approved", "Mastered", "Metadata filled in", "Artwork received")
+    override suspend fun privacyContact() = privacy
+    override suspend fun setPrivacyContact(contact: String) = contact.trim().also { privacy = it }
+    override suspend fun checklistTemplate() = checklist
+    override suspend fun setChecklistTemplate(items: List<String>) = items.map { it.trim().take(120) }.filter { it.isNotEmpty() }.also { checklist = it }
+    override suspend fun exportVisitor(id: Long): String {
+        val v = visitors.firstOrNull { it.id == id } ?: throw io.github.linuxkernel44.mixledger.data.net.ApiException(io.github.linuxkernel44.mixledger.data.net.ApiErrorKind.NotFound, 404, "Visitor not found.")
+        return "{\n  \"visitor\": {\n    \"display_name\": \"${v.displayName}\",\n    \"comments\": ${v.comments}\n  }\n}"
+    }
+
     override suspend fun deliveries(projectId: Long) = if (projectId == 1L) deliveries.toList() else emptyList()
     override suspend fun deliverables(projectId: Long): Deliverables = if (projectId != 1L) Deliverables() else Deliverables(
         approved = listOf(ApprovedMix(120, 13, "Slow Burn", 1, "Approved", "Slow Burn - v1.wav", 41_800_000)),

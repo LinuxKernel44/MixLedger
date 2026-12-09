@@ -175,4 +175,33 @@ class StudioContractTest {
         repo.createLink(1, "Sam", null)
         assertNull(Regex(""""expires_days":(\d+)""").find(server.takeRequest().body!!.utf8()))
     }
+
+    @Test fun `privacy contact and checklist template are read and saved`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body("""{"contact":"privacy@studio.example"}""").build())
+        assertEquals("privacy@studio.example", repo.privacyContact())
+        assertEquals("/api/settings/privacy", server.takeRequest().url.encodedPath)
+
+        server.enqueue(MockResponse.Builder().body("""{"contact":"me@studio.example"}""").build())
+        assertEquals("me@studio.example", repo.setPrivacyContact(" me@studio.example "))
+        val put = server.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals("""{"contact":" me@studio.example "}""", put.body?.utf8())
+        assertEquals("tok", put.headers["X-CSRF-Token"])
+
+        server.enqueue(MockResponse.Builder().body("""{"items":["Mix approved","Mastered"]}""").build())
+        assertEquals(listOf("Mix approved", "Mastered"), repo.checklistTemplate())
+        server.takeRequest()
+        server.enqueue(MockResponse.Builder().body("""{"items":["One"]}""").build())
+        assertEquals(listOf("One"), repo.setChecklistTemplate(listOf("One")))
+        val t = server.takeRequest()
+        assertEquals("/api/settings/checklist-template", t.url.encodedPath)
+        assertEquals("""{"items":["One"]}""", t.body?.utf8())
+    }
+
+    @Test fun `a visitor export comes back as readable json`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body("""{"visitor":{"display_name":"Nora"},"comments":[]}""").build())
+        val text = repo.exportVisitor(4)
+        assertTrue(text.contains("\n") && text.contains("\"display_name\": \"Nora\""))
+        assertEquals("/api/visitors/4/export", server.takeRequest().url.encodedPath)
+    }
 }

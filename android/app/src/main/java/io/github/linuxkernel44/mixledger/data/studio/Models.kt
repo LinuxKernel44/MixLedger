@@ -212,6 +212,8 @@ data class CommentDto(
     val resolved: Boolean = false,
     /** Client view only: the signed-in visitor wrote this comment (so can delete it). */
     val mine: Boolean = false,
+    /** Written on this device while offline and not sent yet. Never comes from the server. */
+    val pending: Boolean = false,
 )
 
 @Serializable
@@ -427,3 +429,6 @@ data class DropboxBrowse(val path: String = "", val entries: List<DropboxEntry> 
 @Serializable data class AttachReferenceBody(@SerialName("dropbox_path") val dropboxPath: String, val label: String)
 @Serializable data class PublishRefBody(val published: Boolean)
 @Serializable data class PatchVersionBody(val label: String? = null, val note: String? = null)
+
+@Serializable data class PrivacyDto(val contact: String = "")
+@Serializable data class ChecklistTemplateDto(val items: List<String> = emptyList())

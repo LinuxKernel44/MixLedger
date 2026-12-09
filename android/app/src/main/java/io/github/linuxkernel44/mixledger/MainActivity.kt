@@ -26,6 +26,17 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    /** A tapped https link to a project or a delivery (the manifest only lets matching links through). */
+    private fun handleLink(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        intent.data?.let { vm.openLinkFromSystem(it.toString()) }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as MixLedgerApp).container
@@ -37,6 +48,8 @@ class MainActivity : ComponentActivity() {
                 glassStore.state.map { it.refreshRate }.distinctUntilChanged().collect { applyRefreshRate(it) }
             }
         }
+
+        if (savedInstanceState == null) handleLink(intent)
 
         setContent {
             val glass by glassStore.state.collectAsStateWithLifecycle()

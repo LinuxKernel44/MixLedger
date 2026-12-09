@@ -21,6 +21,7 @@ import io.github.linuxkernel44.mixledger.ui.onboarding.SetupScreen
 import io.github.linuxkernel44.mixledger.ui.settings.GlassSettingsScreen
 import io.github.linuxkernel44.mixledger.ui.studio.StudioActions
 import io.github.linuxkernel44.mixledger.ui.studio.StudioShell
+import io.github.linuxkernel44.mixledger.ui.studio.ToastHost
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
 import io.github.linuxkernel44.mixledger.ui.theme.ThemeMode
 
@@ -39,11 +40,17 @@ fun AppRoot(
     val form by vm.form.collectAsState()
     val linkForm by vm.linkForm.collectAsState()
     val links by vm.links.collectAsState()
+    val message by vm.message.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(message) {
+        if (message != null) { kotlinx.coroutines.delay(4000); vm.messageShown() }
+    }
     var overlay by rememberSaveable { mutableStateOf(Overlay.None) }
 
     // The privacy notice is a web page on the engineer's server (nothing to open in the demo).
     fun privacyUrl(host: String?, demo: Boolean): String? = if (demo || host == null) null else vm.privacyUrlFor(host)
 
+    val offline by vm.offline.collectAsState()
+    androidx.compose.runtime.CompositionLocalProvider(io.github.linuxkernel44.mixledger.ui.studio.LocalOffline provides offline) {
     Box(Modifier.fillMaxSize()) {
         when (val s = screen) {
             Screen.Loading -> Box(Modifier.fillMaxSize().background(MixTheme.colors.bg))
@@ -68,6 +75,8 @@ fun AppRoot(
                     onOpenGallery = { overlay = Overlay.Gallery },
                     onPreviewClient = vm::previewClient,
                     onPreviewDelivery = vm::previewDelivery,
+                    settings = vm.uiSettings,
+                    onClearSaved = vm::clearSavedAnswers,
                 ),
             )
             is Screen.Client -> ClientShell(
@@ -79,6 +88,7 @@ fun AppRoot(
             )
             is Screen.LinkEnded -> LinkEndedScreen(s.message, onBack = vm::closeLink)
         }
+        ToastHost(message)
         when (overlay) {
             Overlay.None -> Unit
             Overlay.GlassSettings -> {
@@ -92,5 +102,6 @@ fun AppRoot(
                 }
             }
         }
+    }
     }
 }

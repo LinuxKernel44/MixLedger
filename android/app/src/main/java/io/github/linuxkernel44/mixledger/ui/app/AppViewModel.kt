@@ -62,6 +62,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The shared audio player. Anything that ends the signed-in state stops it. */
     val engine get() = container.engine
+    val uiSettings get() = container.uiSettings
+
+    /** "Clear saved data" in settings: lists saved for offline use go; comments still waiting to be sent stay. */
+    fun clearSavedAnswers() { container.clearResponses(); container.offline.value = false }
 
     private val _screen = MutableStateFlow<Screen>(Screen.Loading)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -76,6 +80,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Private links this device has opened, for the "Your links" list. */
     val links: StateFlow<List<SavedLink>> = _links.asStateFlow()
+
+    /** True while the screens show saved answers because the server cannot be reached. */
+    val offline: StateFlow<Boolean> get() = container.offline
 
     /** The open private link's data (exactly one of these is set while a link is open). */
     var client: ClientRepository? = null
@@ -140,7 +147,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val j = container.studioJar().also { jar = it }
         val api = container.studioApi(url, j, csrf = { csrf }, onUnauthorized = ::sessionExpired)
         auth = container.authApi(api, j)
-        studio = HttpStudioRepository(api, container.playbackStore)
+        studio = HttpStudioRepository(api, container.playbackStore, container.outbox)
     }
 
     private fun verifySession() {
@@ -223,6 +230,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun forgetPlayerData() {
         engine.clearCache()
         container.playbackStore.clear()
+        container.clearResponses()
+        io.github.linuxkernel44.mixledger.notify.StudioAlerts.forget(getApplication())
+        container.offline.value = false
+        viewModelScope.launch { container.outbox.clear() }
     }
 
     fun logout() {
@@ -282,6 +293,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return link?.let(sessions::link)?.serverUrl?.resolve("privacy")?.toString()
     }
 
+    private val _message = MutableStateFlow<String?>(null)
+
+    /** A short one-off message for whatever screen is showing (for example, a tapped link that could not be opened). */
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun messageShown() { _message.value = null }
+
+    /** A link handed over by the system. Unlike pasting, there is no form to show an error on, so it is said in a toast. */
+    fun openLinkFromSystem(text: String) {
+        val parsed = (parseLink(text, BuildConfig.DEBUG) as? LinkResult.Ok)?.link ?: run {
+            _message.value = "That link is not a MixLedger private link."
+            return
+        }
+        // Already on this device: open it as it was (same visitor, same name) instead of starting a new session.
+        sessions.link(linkId(parsed.server, parsed.token))?.let { engine.stop(); showLink(it); return }
+        viewModelScope.launch {
+            try {
+                val link = swapAndLoad(parsed.kind, parsed.server, parsed.token)
+                sessions.saveLink(link)
+                _links.value = sessions.links()
+                engine.stop()
+                showLink(link)
+            } catch (e: ApiException) {
+                _message.value = linkProblem(e, parsed.server.host)
+            }
+        }
+    }
+
     fun clearLinkError() = _linkForm.update { it.copy(error = null) }
 
     /** Opens what a client pasted (or tapped): a project link or a delivery link on any MixLedger server. */
@@ -291,6 +329,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             is LinkResult.Ok -> r.link
             is LinkResult.Invalid -> { _linkForm.value = FormState(error = r.reason); return }
         }
+        sessions.link(linkId(parsed.server, parsed.token))?.let { showLink(it); return }
         _linkForm.value = FormState(busy = true)
         viewModelScope.launch {
             try {
@@ -314,7 +353,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun buildLinkApi(link: SavedLink): ApiClient {
         val jar = container.linkJar(link.id).also { linkJar = it }
         linkCsrf = link.csrf
-        return container.linkApi(link.serverUrl!!, jar, csrf = { linkCsrf }, onUnauthorized = { onLinkUnauthorized(link.id) }).also { linkApi = it }
+        return container.linkApi(link.serverUrl!!, jar, csrf = { linkCsrf }, onUnauthorized = { onLinkUnauthorized(link.id) }, linkId = link.id).also { linkApi = it }
     }
 
     /** Trades the secret token in the link for this device's session cookie, then reads who the link is for. */
@@ -350,7 +389,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         client = null; delivery = null
         _screen.value = when (link.linkKind) {
             LinkKind.Client -> {
-                client = HttpClientRepository(api, link.project.ifEmpty { link.title }, link.name, scope = "client@${link.id}", store = container.playbackStore)
+                client = HttpClientRepository(api, link.project.ifEmpty { link.title }, link.name, scope = "client@${link.id}", store = container.playbackStore, outbox = container.outbox,
+                    onIdentified = { n -> sessions.link(link.id)?.let { sessions.saveLink(it.copy(name = n)) } })
                 Screen.Client(link.id, link.title, host, demo = false)
             }
             LinkKind.Delivery -> {
@@ -409,6 +449,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Removes a saved link from this device (it keeps working elsewhere; this only forgets it here). */
     fun removeLink(id: String) {
         container.linkJar(id).clear()
+        container.clearLinkResponses(id)
+        viewModelScope.launch { container.outbox.clear("client@$id") }
         sessions.removeLink(id)
         _links.value = sessions.links()
     }

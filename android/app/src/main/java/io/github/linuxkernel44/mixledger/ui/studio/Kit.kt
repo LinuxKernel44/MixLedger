@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,13 +62,15 @@ sealed interface Route {
     data class Song(val id: Long) : Route
     data object Journal : Route
     data object Search : Route
+    data object Settings : Route
 
-    fun encode() = when (this) { is Project -> "project:$id"; is Song -> "song:$id"; Journal -> "journal"; Search -> "search" }
+    fun encode() = when (this) { is Project -> "project:$id"; is Song -> "song:$id"; Journal -> "journal"; Search -> "search"; Settings -> "settings" }
 
     companion object {
         fun decode(s: String): Route? = when {
             s == "journal" -> Journal
             s == "search" -> Search
+            s == "settings" -> Settings
             s.startsWith("project:") -> s.removePrefix("project:").toLongOrNull()?.let(::Project)
             s.startsWith("song:") -> s.removePrefix("song:").toLongOrNull()?.let(::Song)
             else -> null
@@ -155,16 +158,35 @@ fun <T> rememberResource(vararg keys: Any?, block: suspend () -> T): Resource<T>
     return Resource(value, loading, error) { local++ }
 }
 
+/** True while the shell is showing answers saved on this device (the server could not be reached). */
+val LocalOffline = compositionLocalOf { false }
+
+/** The widest a page body gets: on tablets and unfolded foldables the content stays a comfortable column. */
+val PageMaxWidth = 720.dp
+
 /** Scrolling page body that leaves room for the floating bars. */
 @Composable
 fun Page(pad: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 28.dp)
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        content = content,
-    )
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.fillMaxSize().widthIn(max = PageMaxWidth).verticalScroll(rememberScrollState())
+                .padding(top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 28.dp)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (LocalOffline.current) OfflineNote()
+            content()
+        }
+    }
+}
+
+@Composable
+fun OfflineNote() {
+    val c = MixTheme.colors
+    MxCard {
+        MxText("Offline", style = MixTheme.type.bodyStrong)
+        MxText("Showing what this device saved the last time. Changes need a connection, except comments: those are sent as soon as you are back online.", style = MixTheme.type.meta, color = c.muted)
+    }
 }
 
 @Composable

@@ -39,15 +39,21 @@ class HttpClientRepository(
     initialName: String?,
     scope: String,
     store: PlaybackStore?,
+    outbox: io.github.linuxkernel44.mixledger.data.player.Outbox? = null,
+    /** Called with the name the server accepted, so the saved link remembers it (the welcome screen is not shown again). */
+    private val onIdentified: (String) -> Unit = {},
 ) : ClientRepository {
     private val _name = MutableStateFlow(initialName)
     override val name: StateFlow<String?> = _name.asStateFlow()
 
-    override val playback: PlaybackBackend = ClientPlaybackBackend(api, scope).let { live -> if (store != null) CachingPlaybackBackend(live, store) else live }
+    override val playback: PlaybackBackend = ClientPlaybackBackend(api, scope)
+        .let { live -> if (store != null) CachingPlaybackBackend(live, store) else live }
+        .let { cached -> if (outbox != null) io.github.linuxkernel44.mixledger.data.player.QueuingPlaybackBackend(cached, outbox, author = { _name.value ?: "You" }) else cached }
 
     override suspend fun identify(name: String): String {
         val n = api.post("api/client/identify", NameBody(name.trim()), NameBody.serializer(), NameDto.serializer()).name
         _name.value = n
+        onIdentified(n)
         return n
     }
 

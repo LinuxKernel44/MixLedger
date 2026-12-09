@@ -72,6 +72,8 @@ data class StudioActions(
     val onOpenGallery: () -> Unit,
     val onPreviewClient: () -> Unit = {},
     val onPreviewDelivery: () -> Unit = {},
+    val settings: io.github.linuxkernel44.mixledger.data.UiSettingsStore? = null,
+    val onClearSaved: () -> Unit = {},
 )
 
 private val tabs = listOf(
@@ -137,6 +139,7 @@ fun StudioShell(
         is Route.Song -> "Song"
         Route.Journal -> "Journal"
         Route.Search -> "Search"
+        Route.Settings -> "Settings"
         null -> tabs[tab].label
     }
 
@@ -181,6 +184,7 @@ fun StudioShell(
                     is Route.Song -> SongScreen(pad, route.id)
                     Route.Journal -> JournalScreen(pad)
                     Route.Search -> SearchScreen(pad)
+                    Route.Settings -> actions.settings?.let { StudioSettingsScreen(pad, it, demo, actions.onClearSaved) }
                     null -> when (tab) {
                         0 -> DashboardScreen(pad, username)
                         1 -> ProjectsScreen(pad)
@@ -230,6 +234,7 @@ private fun MoreTab(
         MxCard {
             Eyebrow("Studio")
             MxButton("Session journal", { env.push(Route.Journal) }, style = MxButtonStyle.Ghost, icon = MxIcons.List, fullWidth = true)
+            if (actions.settings != null) MxButton("Settings", { env.push(Route.Settings) }, style = MxButtonStyle.Ghost, icon = MxIcons.Sparkle, fullWidth = true)
         }
         if (demo) {
             MxCard {

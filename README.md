@@ -9,7 +9,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL-0F80CC?logo=sqlite&logoColor=white)
 ![No build step](https://img.shields.io/badge/front--end-vanilla%20JS%2C%20no%20build-F7DF1E?logo=javascript&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-87%20passing-2E7D3A)
+![Tests](https://img.shields.io/badge/tests-92%20passing-2E7D3A)
 ![Privacy](https://img.shields.io/badge/tracking-none-14130F)
 
 **[Features](#what-it-does) · [How it works](#how-it-works) · [Screenshots](#screenshots) · [Security](#security-by-design) · [Quick start](#quick-start) · [Documentation](#documentation)**

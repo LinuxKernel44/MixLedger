@@ -65,8 +65,30 @@ class ApiClient(
     val json: Json = DefaultJson,
     private val csrf: () -> String? = { null },
     private val onUnauthorized: () -> Unit = {},
+    /** Last good answer of every readable GET, served when the server cannot be reached. */
+    private val cache: ResponseCache? = null,
+    /** Set while an answer came from [cache] (the screens then say they show saved data), cleared by the next live one. */
+    private val offline: kotlinx.coroutines.flow.MutableStateFlow<Boolean>? = null,
 ) {
-    suspend fun <T> get(path: String, serializer: DeserializationStrategy<T>): T = decode(execute(build("GET", path, null)), serializer)
+    /**
+     * GET. With a [cache], a successful answer is remembered and, when the server cannot be reached, the remembered
+     * answer is used instead. Only network failures fall back: a 401 or a 404 is the truth and is passed on.
+     */
+    suspend fun <T> get(path: String, serializer: DeserializationStrategy<T>): T {
+        val cacheable = cache != null && ResponseCache.isCacheable(path)
+        try {
+            val text = readText(execute(build("GET", path, null)))
+            if (cacheable) cache?.save(path, text)
+            offline?.value = false
+            return parse(text, serializer, 200)
+        } catch (e: ApiException) {
+            if (!cacheable || e.kind != ApiErrorKind.Network) throw e
+            val saved = cache?.load(path) ?: throw e
+            val value = try { parse(saved, serializer, 200) } catch (_: ApiException) { throw e }
+            offline?.value = true
+            return value
+        }
+    }
 
     suspend fun <B, T> post(path: String, body: B?, bodySerializer: KSerializer<B>, serializer: DeserializationStrategy<T>): T =
         decode(execute(build("POST", path, body?.let { json.encodeToString(bodySerializer, it) })), serializer)
@@ -117,19 +139,25 @@ class ApiClient(
         return response
     }
 
-    private suspend fun <T> decode(response: Response, serializer: DeserializationStrategy<T>): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> decode(response: Response, serializer: DeserializationStrategy<T>): T {
+        val code = response.code
+        return parse(readText(response), serializer, code)
+    }
+
+    private suspend fun readText(response: Response): String = withContext(Dispatchers.IO) {
         response.use {
-            val text = try {
+            try {
                 it.body.string()
             } catch (e: IOException) {
                 throw ApiException(ApiErrorKind.Network, 0, "Could not reach the server. Check your connection.", e)
             }
-            try {
-                json.decodeFromString(serializer, text)
-            } catch (e: SerializationException) {
-                throw ApiException(ApiErrorKind.Server, it.code, "The server sent an answer the app cannot read.", e)
-            }
         }
+    }
+
+    private fun <T> parse(text: String, serializer: DeserializationStrategy<T>, code: Int): T = try {
+        json.decodeFromString(serializer, text)
+    } catch (e: SerializationException) {
+        throw ApiException(ApiErrorKind.Server, code, "The server sent an answer the app cannot read.", e)
     }
 
     private fun parseDetail(body: String): String? = runCatching {

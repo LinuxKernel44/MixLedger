@@ -18,6 +18,7 @@ Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose,
 | `app/.../data/studio` | Studio API models, the HTTP repository and an offline sample repository for the demo |
 | `app/.../playback`, `data/player`, `ui/player` | Media3 engine (two players in step for A/B), media session service, offline cache, waveform, mini and full player |
 | `app/.../data/client`, `ui/client` | Private links: parsing, saved links, client and delivery repositories, the client and delivery screens |
+| `app/.../notify` | Background check for new client activity (WorkManager) and the notifications it posts |
 | `app/.../ui/onboarding`, `ui/studio` | Server setup, sign-in, the signed-in shell and the studio screens |
 | `app/.../ui/gallery` | A design gallery that shows every component (debug aid) |
 
@@ -54,6 +55,15 @@ keyPassword=...
 ```
 
 Without that file `assembleRelease` falls back to the debug key, so contributors can still build. Back the keystore up: if it is lost, installed copies can no longer be updated.
+
+## Links that open in the app
+
+The manifest accepts `https://HOST/p/...` and `https://HOST/d/...`, where `HOST` is your server. It is set at build time
+(`APP_LINK_HOST=your.domain`, or `appLinkHost=` in `keystore.properties`; the default is the placeholder
+`mixledger.example.com`). For Android to trust the app for that host, the server must publish
+`/.well-known/assetlinks.json`: set `MIXLEDGER_ANDROID_CERT_SHA256` to the fingerprint of your signing key
+(`keytool -list -v -keystore mixledger-release.jks`) and redeploy. Without it, links simply open in the browser, and the
+app still accepts pasted links.
 
 ## Liquid Glass
 

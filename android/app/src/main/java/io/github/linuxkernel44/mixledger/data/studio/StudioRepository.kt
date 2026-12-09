@@ -68,4 +68,16 @@ interface StudioRepository {
     suspend fun markNotificationsRead()
     suspend fun journal(kind: String?, query: String): List<JournalEvent>
     suspend fun search(query: String): List<SearchHit>
+
+    // ---- settings ----
+    /** The contact shown on the private pages' privacy notice (an email or a link). Empty when none is set. */
+    suspend fun privacyContact(): String
+    suspend fun setPrivacyContact(contact: String): String
+
+    /** The checklist every new song starts with. */
+    suspend fun checklistTemplate(): List<String>
+    suspend fun setChecklistTemplate(items: List<String>): List<String>
+
+    /** Everything stored about one visitor, as pretty JSON, for a data access request. */
+    suspend fun exportVisitor(id: Long): String
 }

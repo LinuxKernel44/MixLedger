@@ -41,6 +41,15 @@ MIXLEDGER_DROPBOX_APP_SECRET=...
 sudo chmod 600 /etc/mixledger/mixledger.env
 ```
 
+**Optional, for the Android app:** so that client and delivery links open in the app instead of the browser, add the
+SHA-256 fingerprint(s) of the key the APK is signed with (comma-separated, `AA:BB:...`). The server then publishes
+`/.well-known/assetlinks.json`; without it that address answers 404. The app must be built for your domain
+(`APP_LINK_HOST=your.domain ./gradlew assembleRelease`, see [android/README.md](../android/README.md)).
+
+```ini
+MIXLEDGER_ANDROID_CERT_SHA256=AA:BB:...
+```
+
 ## 4. Install the app
 
 ```bash

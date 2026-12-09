@@ -231,19 +231,19 @@ private fun CommentCard(engine: MixEngine, st: EngineState, root: CommentDto, re
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             MxButton(clock(root.at), { engine.seekTo((root.at * 1000).toLong()) }, style = if (current) MxButtonStyle.Accent else MxButtonStyle.Ghost, small = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MxText(root.author + if (root.resolved) " · resolved" else "", style = MixTheme.type.meta, color = c.muted)
+                MxText(root.author + if (root.pending) " · waiting to send" else if (root.resolved) " · resolved" else "", style = MixTheme.type.meta, color = c.muted)
                 MxText(root.body, color = if (root.resolved) c.muted else c.ink)
                 replies.forEach { r ->
                     MxText((if (r.engineer) "Engineer" else r.author) + ": " + r.body, style = MixTheme.type.meta, color = c.body, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }
-        val canReply = backend.canComment && backend.isEngineer
+        val canReply = backend.canComment && backend.isEngineer && !root.pending
         val canDelete = backend.isEngineer || root.mine
         if (canReply || canDelete || backend.isEngineer) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (canReply) MxButton(if (replying) "Cancel" else "Reply", { replying = !replying }, style = MxButtonStyle.Ghost, small = true)
-                if (backend.isEngineer) MxButton(if (root.resolved) "Reopen" else "Resolve", { scope.launch { runCatching { engine.resolveComment(root.id, !root.resolved) } } }, style = MxButtonStyle.Ghost, small = true)
+                if (backend.isEngineer && !root.pending) MxButton(if (root.resolved) "Reopen" else "Resolve", { scope.launch { runCatching { engine.resolveComment(root.id, !root.resolved) } } }, style = MxButtonStyle.Ghost, small = true)
                 if (canDelete) MxButton("Delete", { scope.launch { runCatching { engine.deleteComment(root.id) } } }, style = MxButtonStyle.Ghost, small = true)
             }
         }

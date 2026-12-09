@@ -20,6 +20,19 @@ repository is released.
 - Delivery mode: paste a delivery link (`/d/...`) to see the final files and download them through the system download
   manager (saved in Downloads/MixLedger with the real file name). Links you opened are remembered in "Your links".
 - The demo can preview both pages (More > See what your clients see), consistent with the demo studio.
+- Settings (More > Settings): background alerts (WorkManager polling, no Google services; first check announces nothing),
+  offline storage size and limit, privacy contact, the checklist every new song starts with, "open by default" shortcut.
+  Visitor data can be exported (shared as JSON) next to Erase.
+- Offline: the last answer of every list is kept on the device and shown with an "Offline" note when the server cannot be
+  reached; comments written offline show as "waiting to send", survive a restart and are sent, in order, as soon as the
+  connection returns. All of it is wiped on sign-out, "delete my data" or when a link ends.
+- Verified App Links: `https://YOUR_DOMAIN/p/...` and `/d/...` open in the app. A link already on the device opens as it
+  was (same visitor and name) instead of starting a new session. Pasting a link still works everywhere.
+- Wide screens keep page content in a centered column.
+
+### Backend
+- `GET /.well-known/assetlinks.json`, published only when `MIXLEDGER_ANDROID_CERT_SHA256` is set (404 otherwise), so the
+  Android app can be verified for the domain.
 
 ### Redesign: editorial-light design system
 - New design system (Inter, Instrument Serif, JetBrains Mono, all self-hosted) and responsive shell: sidebar on desktop,
