@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes, newest first. The project follows the phases it was built in; versions will be tagged once the
+repository is released.
+
+## Unreleased
+
+### Redesign: editorial-light design system
+- New design system (Inter, Instrument Serif, JetBrains Mono, all self-hosted) and responsive shell: sidebar on desktop,
+  floating tab bar on phones; installable web app with manifest and icons.
+- Client side rebuilt: welcome, "Hi {name}" home, waiting card, song page with player card, decision panel.
+- Studio screens: dashboard centered on **Needs you**, projects and archive, serif titles with progress bars.
+- **Session journal** and **global search** (<kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>).
+- **Final delivery**: one private link per client with the approved mixes and chosen Dropbox files, temporary download
+  links, expiry, revocation, download counts.
+- **First-setup wizard** (Dropbox, folder, first client link, privacy contact).
+
+### Security
+- Delivery tokens redacted from nginx logs and rate-limited like client links (landing page excluded from the limit).
+- `Cache-Control: no-store` on private pages; `Cross-Origin-Resource-Policy: same-origin`.
+- Token redaction keyed on the decoded path, so encoded variants are covered.
+- Anonymous route sweep and nginx configuration tests.
+- Public base URL read from the environment file; neutral default.
+
+## Phase 5: retention, backups, monitoring
+- Archiving, 12-month client-data purge with warnings and a "keep" option.
+- AES-256-GCM encrypted off-site backups to a write-only receiver, with a restore drill.
+- System health (backup freshness, disk, Dropbox, sync) with in-app alerts. Privacy notice and GDPR register draft.
+
+## Phase 4: versions and comparison
+- Version history, A/B comparison with loudness matching, reference tracks, manual attach.
+
+## Phase 3: client links
+- Private client links, player, timestamped comments, approvals and change requests.
+
+## Phase 2: songs
+- Songs, statuses, checklists, notes, dashboard, notifications.
+
+## Phase 1: Dropbox
+- OAuth, folder watching, webhook, change detection.
+
+## Phase 0: foundation
+- Admin authentication (Argon2id, TOTP, recovery codes), sessions, deployment on systemd and nginx.
