@@ -38,7 +38,7 @@ object MxIcons {
     val Folder = MxIconData("M3.5 7.5A1.5 1.5 0 015 6h4l2 2.5h8a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18z")
     val Music = MxIconData("M9 18V6l10-2v12", "M9 18a3 3 0 11-6 0 3 3 0 016 0z", "M19 16a3 3 0 11-6 0 3 3 0 016 0z")
     val Bell = MxIconData("M6 16v-5a6 6 0 1112 0v5l1.5 2h-15z", "M10 20.5a2 2 0 004 0")
-    val Search = MxIconData("M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13z", "M15.5 15.5L20 20")
+    val Search = MxIconData("M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z", "M15.5 15.5L20 20")
     val Sliders = MxIconData("M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5")
     val User = MxIconData("M12 12a4 4 0 100-8 4 4 0 000 8z", "M4.5 20a7.5 7.5 0 0115 0")
     val Play = MxIconData("M8 5.2v13.6a.6.6 0 00.9.5l11-6.8a.6.6 0 000-1l-11-6.8a.6.6 0 00-.9.5z", filled = true)

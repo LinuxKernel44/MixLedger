@@ -1,0 +1,60 @@
+package io.github.linuxkernel44.mixledger.data.studio
+
+/** Everything the studio screens read and change. One implementation talks to the server, one serves sample data. */
+interface StudioRepository {
+    /** True for the offline demo: the UI hides what needs a real server (copying private links still works). */
+    val isDemo: Boolean
+
+    suspend fun dashboard(): Dashboard
+    suspend fun markChangesSeen()
+
+    suspend fun dropboxStatus(): DropboxStatus
+    suspend fun dropboxConnectUrl(): String
+    suspend fun dropboxFolders(path: String): List<DropboxFolder>
+
+    suspend fun projects(): List<ProjectSummary>
+    suspend fun archivedProjects(): List<ArchivedProject>
+    suspend fun addProject(dropboxPath: String, name: String?)
+    suspend fun syncProject(id: Long)
+    suspend fun archiveProject(id: Long, archived: Boolean)
+    suspend fun holdProject(id: Long, hold: Boolean)
+    suspend fun removeProject(id: Long)
+
+    suspend fun project(id: Long): ProjectDetail
+    suspend fun renameProject(id: Long, name: String)
+    suspend fun saveProjectNotes(id: Long, notes: String)
+    suspend fun addSong(projectId: Long, name: String)
+
+    suspend fun song(id: Long): SongDetail
+    suspend fun setSongStatus(id: Long, status: SongStatus)
+    suspend fun saveSongNotes(id: Long, notes: String)
+    suspend fun setSongIgnored(id: Long, ignored: Boolean)
+    suspend fun deleteSong(id: Long)
+    suspend fun addChecklistItem(songId: Long, label: String)
+    suspend fun setChecklistDone(itemId: Long, done: Boolean)
+    suspend fun deleteChecklistItem(itemId: Long)
+
+    suspend fun versions(songId: Long): List<VersionDto>
+    suspend fun publishVersion(versionId: Long, published: Boolean)
+    suspend fun reply(versionId: Long, parentId: Long?, at: Double, body: String)
+    suspend fun resolveComment(commentId: Long, resolved: Boolean)
+    suspend fun deleteComment(commentId: Long)
+
+    suspend fun links(projectId: Long): List<LinkDto>
+    suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String
+    suspend fun revokeLink(id: Long)
+    suspend fun deleteLink(id: Long)
+    suspend fun visitors(projectId: Long): List<VisitorDto>
+    suspend fun deleteVisitor(id: Long)
+
+    suspend fun deliveries(projectId: Long): List<DeliveryDto>
+    suspend fun deliverables(projectId: Long): Deliverables
+    suspend fun createDelivery(projectId: Long, body: NewDelivery): String
+    suspend fun revokeDelivery(id: Long)
+    suspend fun deleteDelivery(id: Long)
+
+    suspend fun notifications(): NotificationsDto
+    suspend fun markNotificationsRead()
+    suspend fun journal(kind: String?, query: String): List<JournalEvent>
+    suspend fun search(query: String): List<SearchHit>
+}

@@ -45,6 +45,7 @@ fun AppRoot(
                 username = s.username,
                 host = s.host,
                 demo = s.demo,
+                repo = checkNotNull(vm.studio),
                 themeMode = themeMode,
                 actions = StudioActions(
                     onLogout = vm::logout,

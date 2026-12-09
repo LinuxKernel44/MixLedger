@@ -1,0 +1,60 @@
+{
+    "unread_notifications": 2,
+    "changes": [
+        {
+            "project_id": 2,
+            "project": "The Wolves - Debut",
+            "total": 1,
+            "added": 1,
+            "modified": 0,
+            "deleted": 0,
+            "latest": "2026-12-09T07:11:33Z"
+        }
+    ],
+    "next_up": [
+        {
+            "id": 12,
+            "name": "Glass Houses",
+            "status": "revision",
+            "status_changed_at": "2026-12-08T20:11:33Z",
+            "project": "Nora - Night Drive EP"
+        },
+        {
+            "id": 21,
+            "name": "Hollow Crown",
+            "status": "mixing",
+            "status_changed_at": "2026-12-08T20:11:33Z",
+            "project": "The Wolves - Debut"
+        }
+    ],
+    "awaiting_client": [
+        {
+            "id": 11,
+            "name": "Night Drive",
+            "status_changed_at": "2026-12-08T20:11:33Z",
+            "project": "Nora - Night Drive EP"
+        }
+    ],
+    "progress": [
+        {
+            "id": 1,
+            "name": "Nora - Night Drive EP",
+            "songs": 3,
+            "approved": 1,
+            "in_review": 1,
+            "revision": 1,
+            "mixing": 0,
+            "to_mix": 0
+        },
+        {
+            "id": 2,
+            "name": "The Wolves - Debut",
+            "songs": 1,
+            "approved": 0,
+            "in_review": 0,
+            "revision": 0,
+            "mixing": 1,
+            "to_mix": 0
+        }
+    ]
+}

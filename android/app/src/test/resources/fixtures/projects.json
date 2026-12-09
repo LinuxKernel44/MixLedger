@@ -1,0 +1,22 @@
+[
+    {
+        "id": 1,
+        "name": "Nora - Night Drive EP",
+        "dropbox_path": "/Clients/Nora/Night Drive EP",
+        "last_synced_at": "2026-12-09T14:11:33Z",
+        "last_error": null,
+        "baselined": 1,
+        "file_count": 2,
+        "unseen": 0
+    },
+    {
+        "id": 2,
+        "name": "The Wolves - Debut",
+        "dropbox_path": "/Clients/Wolves",
+        "last_synced_at": "2026-12-09T11:11:33Z",
+        "last_error": null,
+        "baselined": 1,
+        "file_count": 0,
+        "unseen": 1
+    }
+]

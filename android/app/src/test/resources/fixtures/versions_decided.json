@@ -1,0 +1,26 @@
+[
+    {
+        "id": 110,
+        "version_no": 2,
+        "file": "Glass Houses - v2.wav",
+        "size": 40000000,
+        "label": "",
+        "note": "",
+        "source": "auto",
+        "lufs": -9.1,
+        "available": true,
+        "published": true,
+        "published_at": "2026-12-08T14:11:33Z",
+        "duration": 187.0,
+        "waveform": "pending",
+        "comments": [],
+        "approvals": [
+            {
+                "kind": "changes_requested",
+                "note": "Brighter than expected.",
+                "at": "2026-12-09T13:11:33Z",
+                "display_name": "Nora"
+            }
+        ]
+    }
+]

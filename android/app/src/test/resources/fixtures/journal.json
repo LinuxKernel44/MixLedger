@@ -1,0 +1,103 @@
+[
+    {
+        "kind": "decision",
+        "tone": "accent",
+        "at": "2026-12-09T13:11:33Z",
+        "who": "Nora",
+        "text": "requested changes on Glass Houses v2",
+        "detail": "Brighter than expected.",
+        "song": "Glass Houses",
+        "song_id": 12,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "comment",
+        "at": "2026-12-09T12:11:33Z",
+        "who": "You",
+        "text": "replied on Night Drive",
+        "detail": "Great, I will keep that.",
+        "song": "Night Drive",
+        "song_id": 11,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "comment",
+        "at": "2026-12-09T11:11:33Z",
+        "who": "Nora",
+        "text": "commented on Night Drive at 1:12",
+        "detail": "The bass feels huge here.",
+        "song": "Night Drive",
+        "song_id": 11,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "files",
+        "at": "2026-12-09T07:11:33Z",
+        "who": "Dropbox",
+        "text": "added 1 file in The Wolves - Debut",
+        "detail": "",
+        "song": null,
+        "song_id": null,
+        "project": "The Wolves - Debut",
+        "project_id": 2
+    },
+    {
+        "kind": "published",
+        "at": "2026-12-08T20:11:33Z",
+        "who": "You",
+        "text": "published Night Drive v3",
+        "detail": "Warmer low end",
+        "song": "Night Drive",
+        "song_id": 11,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "files",
+        "at": "2026-12-08T20:11:33Z",
+        "who": "Dropbox",
+        "text": "modified 1 file in Nora - Night Drive EP",
+        "detail": "",
+        "song": null,
+        "song_id": null,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "published",
+        "at": "2026-12-08T14:11:33Z",
+        "who": "You",
+        "text": "published Glass Houses v2",
+        "detail": "",
+        "song": "Glass Houses",
+        "song_id": 12,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "decision",
+        "tone": "good",
+        "at": "2026-12-03T16:11:33Z",
+        "who": "Nora",
+        "text": "approved Slow Burn v1",
+        "detail": "Perfect.",
+        "song": "Slow Burn",
+        "song_id": 13,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    },
+    {
+        "kind": "published",
+        "at": "2026-12-03T16:11:33Z",
+        "who": "You",
+        "text": "published Slow Burn v1",
+        "detail": "Approved",
+        "song": "Slow Burn",
+        "song_id": 13,
+        "project": "Nora - Night Drive EP",
+        "project_id": 1
+    }
+]

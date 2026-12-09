@@ -11,6 +11,9 @@ import io.github.linuxkernel44.mixledger.data.net.ApiErrorKind
 import io.github.linuxkernel44.mixledger.data.net.ApiException
 import io.github.linuxkernel44.mixledger.data.net.ScopedCookieJar
 import io.github.linuxkernel44.mixledger.data.net.ServerUrlResult
+import io.github.linuxkernel44.mixledger.data.studio.DemoStudioRepository
+import io.github.linuxkernel44.mixledger.data.studio.HttpStudioRepository
+import io.github.linuxkernel44.mixledger.data.studio.StudioRepository
 import io.github.linuxkernel44.mixledger.data.net.normalizeServerUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +47,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var jar: ScopedCookieJar? = null
     private var csrf: String? = null
     private var auth: AuthApi? = null
+
+    /** The data behind the studio screens: the server, or the offline sample studio in demo mode. */
+    var studio: StudioRepository? = null
+        private set
 
     init {
         restore()
@@ -79,6 +86,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val j = container.studioJar().also { jar = it }
         val api = container.studioApi(url, j, csrf = { csrf }, onUnauthorized = ::sessionExpired)
         auth = container.authApi(api, j)
+        studio = HttpStudioRepository(api)
     }
 
     private fun verifySession() {
@@ -193,6 +201,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startDemoInternal() {
         auth = container.demoAuthApi()
+        studio = DemoStudioRepository()
         _form.value = FormState()
         _screen.value = Screen.Studio("alex", demo = true, host = null)
     }

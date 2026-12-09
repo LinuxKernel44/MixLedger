@@ -84,8 +84,8 @@ fun GlassScaffold(
         val bg = MixTheme.colors.bg
         val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusBar + 20.dp)
-                .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.92f), bg.copy(alpha = 0f)))),
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusBar + 24.dp)
+                .background(Brush.verticalGradient(0f to bg, statusBar.value / (statusBar.value + 24f) to bg, 1f to bg.copy(alpha = 0f))),
         )
         ProvideBackdrop(screen) {
             if (topBar != null) Box(Modifier.align(Alignment.TopCenter).onSizeChanged { topPx = it.height }) { topBar() }

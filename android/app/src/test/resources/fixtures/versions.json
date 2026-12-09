@@ -1,0 +1,40 @@
+[
+    {
+        "id": 100,
+        "version_no": 3,
+        "file": "Night Drive - v3.wav",
+        "size": 42000000,
+        "label": "Warmer low end",
+        "note": "",
+        "source": "auto",
+        "lufs": -9.8,
+        "available": true,
+        "published": true,
+        "published_at": "2026-12-08T20:11:33Z",
+        "duration": 214.0,
+        "waveform": "pending",
+        "comments": [
+            {
+                "id": 1,
+                "author": "Nora",
+                "engineer": false,
+                "parent_id": null,
+                "at": 72.4,
+                "body": "The bass feels huge here.",
+                "created_at": "2026-12-09T11:11:33Z",
+                "resolved": false
+            },
+            {
+                "id": 2,
+                "author": "Engineer",
+                "engineer": true,
+                "parent_id": 1,
+                "at": 72.4,
+                "body": "Great, I will keep that.",
+                "created_at": "2026-12-09T12:11:33Z",
+                "resolved": false
+            }
+        ],
+        "approvals": []
+    }
+]

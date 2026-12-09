@@ -1,0 +1,25 @@
+{
+    "approved": [
+        {
+            "version_id": 120,
+            "song_id": 13,
+            "song": "Slow Burn",
+            "version_no": 1,
+            "label": "Approved",
+            "file": "Slow Burn - v1.wav",
+            "size": 41800000
+        }
+    ],
+    "files": [
+        {
+            "id": 2,
+            "path": "/Clients/Nora/Night Drive EP/Artwork/cover.png",
+            "size": 3400000
+        },
+        {
+            "id": 1,
+            "path": "/Clients/Nora/Night Drive EP/Night Drive/Mix/Night Drive - v3.wav",
+            "size": 42000000
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+[
+    {
+        "id": 3,
+        "name": "Maple St",
+        "archived_at": "2026-10-30T16:11:33Z",
+        "hold": false,
+        "purged_at": null,
+        "visitors": 0,
+        "purge_on": "2027-10-30"
+    }
+]

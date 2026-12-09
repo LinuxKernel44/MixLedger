@@ -1,0 +1,46 @@
+{
+    "id": 1,
+    "name": "Nora - Night Drive EP",
+    "dropbox_path": "/Clients/Nora/Night Drive EP",
+    "notes": "Prefers warm low end.",
+    "last_synced_at": "2026-12-09T14:11:33Z",
+    "last_error": null,
+    "songs": [
+        {
+            "id": 12,
+            "name": "Glass Houses",
+            "status": "revision",
+            "ignored": false,
+            "audio_files": 0,
+            "files": 0,
+            "last_modified": null,
+            "unseen_changes": 0,
+            "checklist_done": 2,
+            "checklist_total": 3
+        },
+        {
+            "id": 11,
+            "name": "Night Drive",
+            "status": "in_review",
+            "ignored": false,
+            "audio_files": 1,
+            "files": 1,
+            "last_modified": "2026-12-08T20:11:33Z",
+            "unseen_changes": 0,
+            "checklist_done": 2,
+            "checklist_total": 3
+        },
+        {
+            "id": 13,
+            "name": "Slow Burn",
+            "status": "approved",
+            "ignored": false,
+            "audio_files": 0,
+            "files": 0,
+            "last_modified": null,
+            "unseen_changes": 0,
+            "checklist_done": 2,
+            "checklist_total": 3
+        }
+    ]
+}

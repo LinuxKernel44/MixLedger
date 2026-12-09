@@ -183,7 +183,7 @@ private fun Modifier.flatFallback(
 ): Modifier {
     val c = MixTheme.colors
     val fill = when (role) {
-        GlassRole.Chrome -> c.panel.copy(alpha = 0.96f)
+        GlassRole.Chrome -> c.panel
         GlassRole.Control -> c.panel
         GlassRole.Surface -> c.panel
     }

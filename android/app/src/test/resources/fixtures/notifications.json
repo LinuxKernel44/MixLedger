@@ -1,0 +1,38 @@
+{
+    "unread": 2,
+    "items": [
+        {
+            "id": 1,
+            "kind": "health",
+            "title": "Attention: Backups",
+            "body": "No backup has run yet.",
+            "project_id": null,
+            "song_id": null,
+            "count": 1,
+            "created_at": "2026-12-09T14:55:51Z",
+            "unread": 1
+        },
+        {
+            "id": 2,
+            "kind": "decision",
+            "title": "Nora requested changes",
+            "body": "Glass Houses v2",
+            "project_id": 1,
+            "song_id": 12,
+            "count": 1,
+            "created_at": "2026-12-09T13:11:33Z",
+            "unread": 1
+        },
+        {
+            "id": 3,
+            "kind": "files",
+            "title": "3 files changed",
+            "body": "The Wolves",
+            "project_id": 2,
+            "song_id": null,
+            "count": 1,
+            "created_at": "2026-12-09T07:11:33Z",
+            "unread": 0
+        }
+    ]
+}

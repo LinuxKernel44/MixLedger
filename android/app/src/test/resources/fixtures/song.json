@@ -1,0 +1,46 @@
+{
+    "id": 11,
+    "name": "Night Drive",
+    "status": "in_review",
+    "status_changed_at": "2026-12-08T20:11:33Z",
+    "notes": "",
+    "ignored": false,
+    "project": {
+        "id": 1,
+        "name": "Nora - Night Drive EP"
+    },
+    "files": [
+        {
+            "path": "Mix/Night Drive - v3.wav",
+            "size": 42000000,
+            "modified": "2026-12-08T20:11:33Z",
+            "group": "audio"
+        }
+    ],
+    "checklist": [
+        {
+            "id": 1,
+            "label": "Balance",
+            "done": 1
+        },
+        {
+            "id": 2,
+            "label": "Vocals",
+            "done": 1
+        },
+        {
+            "id": 3,
+            "label": "Loudness",
+            "done": 0
+        }
+    ],
+    "events": [
+        {
+            "path_display": "/Clients/Nora/Night Drive EP/Night Drive/Mix/Night Drive - v3.wav",
+            "kind": "modified",
+            "size": 42000000,
+            "at": "2026-12-08T20:11:33Z",
+            "unseen": 0
+        }
+    ]
+}
