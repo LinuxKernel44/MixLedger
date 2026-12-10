@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /** `GET /api/client/me`: who this link is for, and the CSRF token to send with changes. */
 @Serializable
-data class ClientMeDto(val project: String, val name: String? = null, val csrf: String)
+data class ClientMeDto(val project: String, val projects: List<String> = emptyList(), val name: String? = null, val csrf: String)
 
 @Serializable
 data class NameBody(val name: String)
@@ -23,6 +23,8 @@ data class ClientSong(
     @SerialName("version_no") val versionNo: Int? = null,
     @SerialName("version_label") val versionLabel: String = "",
     @SerialName("sent_at") val sentAt: String? = null,
+    /** The project this song belongs to; shown when one link opens several. */
+    val project: String = "",
 ) {
     /** "Version 3 · Warmer low end", as the web shows it. */
     val versionTag: String get() = versionNo?.let { "Version $it" + if (versionLabel.isNotBlank()) " · $versionLabel" else "" }.orEmpty()

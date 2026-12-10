@@ -285,11 +285,20 @@ data class LinkDto(
     @SerialName("last_used_at") val lastUsedAt: String? = null,
     val visitors: Int = 0,
     @SerialName("project_id") val projectId: Long = 0,
+    /** What the link opens, as one line: a project name, "A and B", or "All projects". */
     val project: String = "",
     @SerialName("project_archived") val projectArchived: Boolean = false,
+    @SerialName("all_projects") val allProjects: Boolean = false,
+    val projects: List<LinkProject> = emptyList(),
 ) {
     val active get() = !revoked && !expired
+
+    /** True when the link opens more than one project (or all of them), so rows must say which. */
+    val severalProjects get() = allProjects || projects.size > 1
 }
+
+@Serializable
+data class LinkProject(val id: Long, val name: String, val archived: Boolean = false)
 
 @Serializable
 data class VisitorDto(
@@ -370,6 +379,14 @@ data class DropboxFolder(val name: String, val path: String)
     val label: String? = null,
     @SerialName("expires_days") val expiresDays: Int? = null,
     @SerialName("never_expires") val neverExpires: Boolean = false,
+    @SerialName("project_ids") val projectIds: List<Long>? = null,
+    @SerialName("all_projects") val allProjects: Boolean? = null,
+)
+@Serializable data class NewScopedLink(
+    val label: String,
+    @SerialName("expires_days") val expiresDays: Int? = null,
+    @SerialName("project_ids") val projectIds: List<Long> = emptyList(),
+    @SerialName("all_projects") val allProjects: Boolean = false,
 )
 @Serializable data class PublishBody(val published: Boolean)
 @Serializable data class ResolveBody(val resolved: Boolean)

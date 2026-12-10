@@ -47,6 +47,8 @@
     if (d < 86400) return `${Math.round(d / 3600)} h ago`;
     return `${Math.round(d / 86400)} d ago`;
   };
+  // With several projects behind one link, each song says which one it belongs to.
+  const where = (s) => (me.projects && me.projects.length > 1 && s.project ? s.project : "");
   const versionTag = (s) => (s.version_no ? `Version ${s.version_no}${s.version_label ? ` · ${s.version_label}` : ""}` : "");
 
   // ------------------------------------------------------------ name prompt
@@ -72,7 +74,7 @@
     const list = r.data || [];
     const waiting = list.filter((s) => s.state === "in_review");
     const row = (s) => el("a", { class: "songrow", href: `#/song/${s.id}` },
-      el("span", { class: "name" }, el("strong", {}, s.name), el("br"), el("span", { class: "meta" }, [versionTag(s), s.sent_at ? `sent ${ago(s.sent_at)}` : ""].filter(Boolean).join(" · "))),
+      el("span", { class: "name" }, el("strong", {}, s.name), el("br"), el("span", { class: "meta" }, [where(s), versionTag(s), s.sent_at ? `sent ${ago(s.sent_at)}` : ""].filter(Boolean).join(" · "))),
       pill(s.status, s.state));
     setView(
       el("section", { class: "hero" },
@@ -82,7 +84,7 @@
       ...waiting.map((w) => el("a", { class: "waiting", href: `#/song/${w.id}` },
         el("div", {}, el("span", { class: "eyebrow accent" }, "Waiting for you"),
           el("div", { class: "big" }, `${w.name} is ready for your review`),
-          el("div", { class: "meta" }, [versionTag(w), w.sent_at ? `sent ${ago(w.sent_at)}` : ""].filter(Boolean).join(" · "))),
+          el("div", { class: "meta" }, [where(w), versionTag(w), w.sent_at ? `sent ${ago(w.sent_at)}` : ""].filter(Boolean).join(" · "))),
         el("span", { class: "btn" }, "Listen and review"))),
       el("h2", {}, "Your songs"),
       list.length ? el("div", { class: "card flush" }, list.map(row))
@@ -168,7 +170,7 @@
     setView(
       el("a", { class: "back", href: "#/" }, "← All songs"),
       el("header", { class: "songhead" },
-        el("span", { class: "eyebrow" }, `${me.project} · ${versionLabel(song.versions.find((v) => v.id === song.latest_version_id))}`),
+        el("span", { class: "eyebrow" }, `${song.project || me.project} · ${versionLabel(song.versions.find((v) => v.id === song.latest_version_id))}`),
         el("h1", {}, song.name), pill(song.status, song.state)),
       el("section", { class: "card playercard", "aria-label": "Player" },
         el("div", { class: "pickers" }, el("label", {}, "Version", versionSelect),

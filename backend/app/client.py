@@ -30,21 +30,51 @@ def clean_name(raw: str) -> str:
 
 
 def create_link(
-    conn: sqlite3.Connection, settings: Settings, project_id: int, label: str, expires_days: int | None
+    conn: sqlite3.Connection,
+    settings: Settings,
+    project_ids: list[int],
+    label: str,
+    expires_days: int | None,
+    all_projects: bool = False,
 ) -> tuple[int, str]:
+    """Creates a link covering [project_ids], or every non-archived project when [all_projects] (the ids then only anchor it)."""
     token = secrets.token_urlsafe(32)  # 256 bits
     cur = conn.execute(
-        "INSERT INTO client_link(project_id, label, token_hash, token_enc, expires_at) VALUES (?,?,?,?,?)",
+        "INSERT INTO client_link(project_id, label, token_hash, token_enc, expires_at, all_projects) VALUES (?,?,?,?,?,?)",
         (
-            project_id,
+            project_ids[0],
             label,
             sha256(token),
             crypto.encrypt(settings.master_key, token, LINK_CTX),
             now_iso(timedelta(days=expires_days)) if expires_days else None,
+            int(all_projects),
         ),
     )
+    conn.executemany("INSERT OR IGNORE INTO client_link_project(link_id, project_id) VALUES (?,?)", [(cur.lastrowid, pid) for pid in project_ids])
     conn.execute("INSERT INTO audit_log(actor, action, detail) VALUES ('admin','link.created',?)", (str(cur.lastrowid),))
     return cur.lastrowid, token
+
+
+# SQL fragment: link `l` covers project `p` (every project for an all-projects link).
+LINK_COVERS_PROJECT = "(l.all_projects = 1 OR EXISTS (SELECT 1 FROM client_link_project cp WHERE cp.link_id = l.id AND cp.project_id = p.id))"
+
+
+def accessible_projects(conn: sqlite3.Connection, link_id: int) -> list[sqlite3.Row]:
+    """The projects a link opens right now: the ones it covers that are not archived, by name."""
+    return conn.execute(
+        f"""SELECT p.id, p.name FROM client_link l JOIN project p ON p.archived_at IS NULL
+            WHERE l.id = ? AND {LINK_COVERS_PROJECT} ORDER BY p.name COLLATE NOCASE""",  # nosec B608: constant fragment
+        (link_id,),
+    ).fetchall()
+
+
+def scope_label(names: list[str], all_projects: bool) -> str:
+    """What the client sees as the project: its name, or a summary when the link covers several."""
+    if all_projects:
+        return "All projects"
+    if len(names) <= 1:
+        return names[0] if names else ""
+    return f"{names[0]} and {len(names) - 1} more" if len(names) > 2 else f"{names[0]} and {names[1]}"
 
 
 def link_url(settings: Settings, token_enc: bytes) -> str:
@@ -57,12 +87,8 @@ def _link_is_live(row: sqlite3.Row | None) -> bool:
 
 def open_session(conn: sqlite3.Connection, token: str) -> tuple[str, str] | None:
     """Exchanges a link token for a client session. Returns (cookie_value, csrf) or None if the link is invalid."""
-    link = conn.execute(
-        """SELECT l.* FROM client_link l JOIN project p ON p.id = l.project_id
-           WHERE l.token_hash = ? AND p.archived_at IS NULL""",
-        (sha256(token),),
-    ).fetchone()
-    if not _link_is_live(link):
+    link = conn.execute("SELECT * FROM client_link WHERE token_hash = ?", (sha256(token),)).fetchone()
+    if not _link_is_live(link) or not accessible_projects(conn, link["id"]):
         return None
     session_token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     expires = now_iso(timedelta(days=SESSION_DAYS))
@@ -82,18 +108,23 @@ def get_context(conn: sqlite3.Connection, cookie: str | None) -> dict | None:
         return None
     row = conn.execute(
         """SELECT cs.token_hash, cs.csrf_token, cs.visitor_id, cs.expires_at AS session_expires,
-                  l.id AS link_id, l.label, l.revoked_at, l.expires_at, l.project_id,
-                  p.name AS project_name, p.archived_at, v.display_name
+                  l.id AS link_id, l.label, l.revoked_at, l.expires_at, l.all_projects, v.display_name
            FROM client_session cs
            JOIN client_link l ON l.id = cs.link_id
-           JOIN project p ON p.id = l.project_id
            LEFT JOIN visitor v ON v.id = cs.visitor_id
            WHERE cs.token_hash = ?""",
         (sha256(cookie),),
     ).fetchone()
-    if not row or row["archived_at"] or row["session_expires"] <= now_iso() or not _link_is_live(row):
+    if not row or row["session_expires"] <= now_iso() or not _link_is_live(row):
         return None
-    return dict(row)
+    projects = accessible_projects(conn, row["link_id"])
+    if not projects:  # every project of the link is archived
+        return None
+    ctx = dict(row)
+    ctx["project_ids"] = [p["id"] for p in projects]
+    ctx["project_names"] = {p["id"]: p["name"] for p in projects}
+    ctx["project_name"] = scope_label([p["name"] for p in projects], bool(row["all_projects"]))
+    return ctx
 
 
 def identify(conn: sqlite3.Connection, ctx: dict, name: str) -> int:

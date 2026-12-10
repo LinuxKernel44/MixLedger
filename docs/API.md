@@ -66,7 +66,7 @@ Unauthenticated calls to a protected route answer `401`. This is enforced for ev
 
 | Method and path | Purpose |
 |---|---|
-| `GET/POST /api/projects/{id}/links`, `GET /api/links`, `PATCH /api/links/{id}`, `POST /api/links/{id}/revoke`, `POST /api/links/{id}/restore`, `DELETE /api/links/{id}` | Client links: list per project or across all projects, rename or move the expiry, turn off and back on, delete |
+| `GET/POST /api/projects/{id}/links`, `GET/POST /api/links`, `PATCH /api/links/{id}`, `POST /api/links/{id}/revoke`, `POST /api/links/{id}/restore`, `DELETE /api/links/{id}` | Client links: list per project or across all projects, create one for several projects or all (`POST /api/links`), rename, move the expiry or the projects (the URL stays), turn off and back on, delete |
 | `GET /api/projects/{id}/visitors`, `DELETE /api/visitors/{id}`, `GET /api/visitors/{id}/export` | Visitors: list, erase, export |
 | `GET /api/projects/{id}/deliverables` | Approved mixes and Dropbox files that can go in a delivery |
 | `GET/POST /api/projects/{id}/deliveries`, `POST /api/deliveries/{id}/revoke`, `DELETE /api/deliveries/{id}` | Delivery links |

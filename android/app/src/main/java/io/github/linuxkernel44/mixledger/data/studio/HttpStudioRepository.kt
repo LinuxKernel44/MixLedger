@@ -93,11 +93,13 @@ class HttpStudioRepository(
     override suspend fun links(projectId: Long) = api.get("api/projects/$projectId/links", ListSerializer(LinkDto.serializer()))
     override suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String =
         api.post("api/projects/$projectId/links", NewLink(label, expiresDays), NewLink.serializer(), Created.serializer()).url.orEmpty()
+    override suspend fun createLinkFor(label: String, expiresDays: Int?, projectIds: List<Long>, allProjects: Boolean): String =
+        api.post("api/links", NewScopedLink(label, expiresDays, projectIds, allProjects), NewScopedLink.serializer(), Created.serializer()).url.orEmpty()
     override suspend fun allLinks() = api.get("api/links", ListSerializer(LinkDto.serializer()))
     override suspend fun revokeLink(id: Long) { postEmpty("api/links/$id/revoke") }
     override suspend fun restoreLink(id: Long) { postEmpty("api/links/$id/restore") }
-    override suspend fun updateLink(id: Long, label: String?, expiresDays: Int?, neverExpires: Boolean): LinkDto =
-        api.patch("api/links/$id", UpdateLink(label, expiresDays, neverExpires), UpdateLink.serializer(), LinkDto.serializer())
+    override suspend fun updateLink(id: Long, label: String?, expiresDays: Int?, neverExpires: Boolean, projectIds: List<Long>?, allProjects: Boolean?): LinkDto =
+        api.patch("api/links/$id", UpdateLink(label, expiresDays, neverExpires, projectIds, allProjects), UpdateLink.serializer(), LinkDto.serializer())
     override suspend fun deleteLink(id: Long) { del("api/links/$id") }
     override suspend fun visitors(projectId: Long) = api.get("api/projects/$projectId/visitors", ListSerializer(VisitorDto.serializer()))
     override suspend fun deleteVisitor(id: Long) { del("api/visitors/$id") }

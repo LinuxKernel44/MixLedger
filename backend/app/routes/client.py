@@ -79,12 +79,17 @@ def need_visitor(ctx: dict) -> int:
     return ctx["visitor_id"]
 
 
+def _in(ids: list[int]) -> str:
+    """"?,?,?" for a list of project ids (always at least one: a client context has at least one project)."""
+    return ",".join("?" * len(ids))
+
+
 def _visible_song(conn, ctx: dict, song_id: int):
-    """A song is visible only inside the link's project, and only if it has a published, available version."""
+    """A song is visible only inside the link's projects, and only if it has a published, available version."""
     row = conn.execute(
-        """SELECT s.* FROM song s WHERE s.id = ? AND s.project_id = ? AND s.ignored = 0
-           AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)""",
-        (song_id, ctx["project_id"]),
+        f"""SELECT s.* FROM song s WHERE s.id = ? AND s.project_id IN ({_in(ctx['project_ids'])}) AND s.ignored = 0
+           AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)""",  # nosec B608: only placeholders are interpolated
+        (song_id, *ctx["project_ids"]),
     ).fetchone()
     if not row:
         raise HTTPException(404, "Song not found.")
@@ -93,9 +98,9 @@ def _visible_song(conn, ctx: dict, song_id: int):
 
 def _visible_version(conn, ctx: dict, version_id: int):
     row = conn.execute(
-        """SELECT v.* FROM mix_version v JOIN song s ON s.id = v.song_id
-           WHERE v.id = ? AND v.published = 1 AND v.available = 1 AND s.project_id = ? AND s.ignored = 0""",
-        (version_id, ctx["project_id"]),
+        f"""SELECT v.* FROM mix_version v JOIN song s ON s.id = v.song_id
+           WHERE v.id = ? AND v.published = 1 AND v.available = 1 AND s.project_id IN ({_in(ctx['project_ids'])}) AND s.ignored = 0""",  # nosec B608: only placeholders are interpolated
+        (version_id, *ctx["project_ids"]),
     ).fetchone()
     if not row:
         raise HTTPException(404, "Version not found.")
@@ -128,7 +133,12 @@ def _versions(conn, song_id: int) -> list[dict]:
 
 @api.get("/me")
 def me(ctx: dict = Depends(require_client)):
-    return {"project": ctx["project_name"], "name": ctx["display_name"], "csrf": ctx["csrf_token"]}
+    return {
+        "project": ctx["project_name"],
+        "projects": list(ctx["project_names"].values()),
+        "name": ctx["display_name"],
+        "csrf": ctx["csrf_token"],
+    }
 
 
 class NameBody(BaseModel):
@@ -169,19 +179,20 @@ def list_songs(ctx: dict = Depends(require_client), settings: Settings = Depends
     with db.open_db(settings.db_path) as conn:
         out = []
         for s in conn.execute(
-            """SELECT s.id, s.name, s.status,
+            f"""SELECT s.id, s.name, s.status, s.project_id,
                       (SELECT v.version_no FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1 ORDER BY v.version_no DESC LIMIT 1) AS version_no,
                       (SELECT v.label FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1 ORDER BY v.version_no DESC LIMIT 1) AS version_label,
                       (SELECT v.published_at FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1 ORDER BY v.version_no DESC LIMIT 1) AS sent_at
                FROM song s
-               WHERE s.project_id = ? AND s.ignored = 0
+               WHERE s.project_id IN ({_in(ctx['project_ids'])}) AND s.ignored = 0
                AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)
-               ORDER BY s.name COLLATE NOCASE""",
-            (ctx["project_id"],),
+               ORDER BY s.name COLLATE NOCASE""",  # nosec B608: only placeholders are interpolated
+            ctx["project_ids"],
         ):
             out.append({
                 "id": s["id"], "name": s["name"], "status": client_mod.STATUS_LABELS[s["status"]], "state": s["status"],
                 "version_no": s["version_no"], "version_label": s["version_label"] or "", "sent_at": s["sent_at"],
+                "project": ctx["project_names"][s["project_id"]],
             })
     return out
 
@@ -198,6 +209,7 @@ def song(song_id: int, ctx: dict = Depends(require_client), settings: Settings =
         "references": [{"id": r["id"], "label": r["label"], "lufs": r["lufs"]} for r in refs],
         "id": s["id"],
         "name": s["name"],
+        "project": ctx["project_names"][s["project_id"]],
         "status": client_mod.STATUS_LABELS[s["status"]],
         "state": s["status"],
         "versions": versions,
@@ -222,10 +234,10 @@ def reference_stream(ref_id: int, ctx: dict = Depends(require_client), settings:
     """A reference track the engineer chose to share, only for songs visible to this link."""
     with db.open_db(settings.db_path) as conn:
         row = conn.execute(
-            """SELECT r.path_lower, r.lufs FROM reference_track r JOIN song s ON s.id = r.song_id
-               WHERE r.id = ? AND r.published = 1 AND s.project_id = ? AND s.ignored = 0
-               AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)""",
-            (ref_id, ctx["project_id"]),
+            f"""SELECT r.path_lower, r.lufs FROM reference_track r JOIN song s ON s.id = r.song_id
+               WHERE r.id = ? AND r.published = 1 AND s.project_id IN ({_in(ctx['project_ids'])}) AND s.ignored = 0
+               AND EXISTS (SELECT 1 FROM mix_version v WHERE v.song_id = s.id AND v.published = 1 AND v.available = 1)""",  # nosec B608: only placeholders are interpolated
+            (ref_id, *ctx["project_ids"]),
         ).fetchone()
         if not row:
             raise HTTPException(404, "Reference not found.")
@@ -308,9 +320,9 @@ def delete_comment(comment_id: int, ctx: dict = Depends(require_client), setting
     visitor = need_visitor(ctx)
     with db.open_db(settings.db_path) as conn:
         cur = conn.execute(
-            """DELETE FROM comment WHERE id = ? AND visitor_id = ?
-               AND version_id IN (SELECT v.id FROM mix_version v JOIN song s ON s.id = v.song_id WHERE s.project_id = ?)""",
-            (comment_id, visitor, ctx["project_id"]),
+            f"""DELETE FROM comment WHERE id = ? AND visitor_id = ?
+               AND version_id IN (SELECT v.id FROM mix_version v JOIN song s ON s.id = v.song_id WHERE s.project_id IN ({_in(ctx['project_ids'])}))""",  # nosec B608: only placeholders are interpolated
+            (comment_id, visitor, *ctx["project_ids"]),
         )
     if not cur.rowcount:
         raise HTTPException(404, "Comment not found.")

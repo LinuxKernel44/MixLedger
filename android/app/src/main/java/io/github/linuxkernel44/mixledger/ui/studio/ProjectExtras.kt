@@ -44,6 +44,7 @@ fun LinksSection(projectId: Long) {
     val links = rememberResource("links", projectId) { env.repo.links(projectId) }
     var label by rememberSaveable { mutableStateOf("") }
     var days by rememberSaveable { mutableStateOf(30) } // 0 = never
+    var everything by rememberSaveable { mutableStateOf(false) }
 
     Section("Client links") {
         Muted("One private link per person. Clients need no account: they open the link, listen and comment.")
@@ -60,11 +61,13 @@ fun LinksSection(projectId: Long) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExpiryChoices.forEach { (name, d) -> MxChip("Expires: $name".takeIf { d != null } ?: "Never expires", days == (d ?: 0), { days = d ?: 0 }) }
             }
+            MxChip("Also open all my other projects", everything, { everything = !everything })
             MxButton("Create link", {
                 val name = label.trim()
                 if (name.isEmpty()) env.toast("Enter who this link is for.")
                 else env.scope.launchCatching(env) {
-                    val url = env.repo.createLink(projectId, name, days.takeIf { it > 0 })
+                    val url = if (everything) env.repo.createLinkFor(name, days.takeIf { it > 0 }, listOf(projectId), true)
+                    else env.repo.createLink(projectId, name, days.takeIf { it > 0 })
                     env.copy("Client link", url)
                     env.toast("Link created and copied.")
                     label = ""

@@ -52,10 +52,26 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         R(201, 11, "Late-night synthwave reference", "Reference - Late Night.wav", true, 196.0, -8.4),
         R(202, 12, "Warm acoustic reference", "Reference - Warm Room.wav", false, 175.0, -11.2),
     )
+    private fun scoped(link: LinkDto, ids: List<Long>, all: Boolean): LinkDto {
+        val chosen = ids.mapNotNull { id -> projects.firstOrNull { it.id == id } }
+        val names = chosen.map { it.name }
+        val line = when {
+            all -> "All projects"
+            names.size <= 1 -> names.firstOrNull().orEmpty()
+            names.size == 2 -> "${names[0]} and ${names[1]}"
+            else -> "${names[0]} and ${names.size - 1} more"
+        }
+        return link.copy(
+            allProjects = all, projectId = ids.firstOrNull() ?: 0, project = line,
+            projects = chosen.map { LinkProject(it.id, it.name, it.archivedAt != null) },
+        )
+    }
+
     private val links = mutableListOf(
-        LinkDto(31, "Nora", "https://demo.mixledger.example/p/demo-link-nora", ago(60 * 24 * 14), ahead(16), lastUsedAt = ago(60 * 5), visitors = 1, projectId = 1, project = "Nora - Night Drive EP"),
-        LinkDto(32, "Nora's manager", "https://demo.mixledger.example/p/demo-link-manager", ago(60 * 24 * 10), null, lastUsedAt = ago(60 * 24 * 2), visitors = 1, projectId = 1, project = "Nora - Night Drive EP"),
-        LinkDto(33, "Label A&R", "https://demo.mixledger.example/p/demo-link-label", ago(60 * 24 * 3), ahead(27), projectId = 2, project = "The Wolves - Debut Album"),
+        scoped(LinkDto(31, "Nora", "https://demo.mixledger.example/p/demo-link-nora", ago(60 * 24 * 14), ahead(16), lastUsedAt = ago(60 * 5), visitors = 1), listOf(1), false),
+        scoped(LinkDto(32, "Nora's manager", "https://demo.mixledger.example/p/demo-link-manager", ago(60 * 24 * 10), null, lastUsedAt = ago(60 * 24 * 2), visitors = 1), listOf(1), false),
+        scoped(LinkDto(33, "Label A&R", "https://demo.mixledger.example/p/demo-link-label", ago(60 * 24 * 3), ahead(27)), listOf(2), false),
+        scoped(LinkDto(34, "Sam (every project)", "https://demo.mixledger.example/p/demo-link-sam", ago(60 * 24), null, lastUsedAt = ago(60 * 3), visitors = 1), listOf(1), true),
     )
     private val visitors = mutableListOf(
         VisitorDto(41, "Nora", ago(60 * 24 * 14), ago(60 * 5), "Nora", 3),
@@ -256,13 +272,15 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
 
     internal fun demoComments(versionId: Long) = versions.first { it.id == versionId }.comments.sortedBy { it.at }
 
-    override suspend fun links(projectId: Long) = links.filter { it.projectId == projectId }
+    override suspend fun links(projectId: Long) = links.filter { l -> l.allProjects || l.projects.any { it.id == projectId } }
     override suspend fun allLinks() = links.toList()
-    override suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String {
+    override suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String = createLinkFor(label, expiresDays, listOf(projectId), false)
+    override suspend fun createLinkFor(label: String, expiresDays: Int?, projectIds: List<Long>, allProjects: Boolean): String {
+        require(allProjects || projectIds.isNotEmpty()) { "Pick at least one project." }
         val id = ids.incrementAndGet()
         val url = "https://demo.mixledger.example/p/demo-link-$id"
-        val name = projects.firstOrNull { it.id == projectId }?.name.orEmpty()
-        links.add(0, LinkDto(id, label.trim(), url, ago(0), expiresDays?.let { ahead(it.toLong()) }, projectId = projectId, project = name))
+        val scope = if (allProjects) listOf(projects.first().id) else projectIds.distinct()
+        links.add(0, scoped(LinkDto(id, label.trim(), url, ago(0), expiresDays?.let { ahead(it.toLong()) }), scope, allProjects))
         return url
     }
     override suspend fun revokeLink(id: Long) { links.replaceAll { if (it.id == id) it.copy(revoked = true) else it } }
@@ -271,16 +289,23 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         require(!link.expired) { "This link has expired. Give it a new expiry first." }
         links.replaceAll { if (it.id == id) it.copy(revoked = false) else it }
     }
-    override suspend fun updateLink(id: Long, label: String?, expiresDays: Int?, neverExpires: Boolean): LinkDto {
+    override suspend fun updateLink(id: Long, label: String?, expiresDays: Int?, neverExpires: Boolean, projectIds: List<Long>?, allProjects: Boolean?): LinkDto {
         require(!(neverExpires && expiresDays != null)) { "Choose an expiry or never, not both." }
         require(label == null || label.isNotBlank()) { "The name cannot be empty." }
+        require(!(allProjects == true && !projectIds.isNullOrEmpty())) { "Choose projects or all projects, not both." }
+        require(projectIds == null || projectIds.isNotEmpty()) { "Pick at least one project." }
         var updated: LinkDto? = null
         links.replaceAll {
-            if (it.id != id) it else it.copy(
-                label = label?.trim() ?: it.label,
-                expiresAt = when { neverExpires -> null; expiresDays != null -> ahead(expiresDays.toLong()); else -> it.expiresAt },
-                expired = if (neverExpires || expiresDays != null) false else it.expired,
-            ).also { l -> updated = l }
+            if (it.id != id) it else {
+                val renamed = it.copy(
+                    label = label?.trim() ?: it.label,
+                    expiresAt = when { neverExpires -> null; expiresDays != null -> ahead(expiresDays.toLong()); else -> it.expiresAt },
+                    expired = if (neverExpires || expiresDays != null) false else it.expired,
+                )
+                val everything = allProjects ?: (projectIds == null && it.allProjects)
+                val scope = projectIds?.distinct() ?: it.projects.map { p -> p.id }
+                scoped(renamed, scope, everything).also { l -> updated = l }
+            }
         }
         return checkNotNull(updated) { "Link not found." }
     }

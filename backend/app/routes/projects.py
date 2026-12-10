@@ -71,7 +71,7 @@ def list_archived(admin: dict = Depends(require_admin), settings: Settings = Dep
     with db.open_db(settings.db_path) as conn:
         rows = conn.execute(
             """SELECT id, name, archived_at, retention_hold, client_data_purged_at, purge_warned_at,
-                      (SELECT COUNT(*) FROM visitor v JOIN client_link l ON l.id = v.link_id WHERE l.project_id = p.id) AS visitors
+                      (SELECT COUNT(*) FROM visitor v JOIN client_link l ON l.id = v.link_id WHERE (l.all_projects = 1 OR EXISTS (SELECT 1 FROM client_link_project cp WHERE cp.link_id = l.id AND cp.project_id = p.id))) AS visitors
                FROM project p WHERE archived_at IS NOT NULL ORDER BY archived_at DESC"""
         ).fetchall()
     return [
@@ -96,7 +96,15 @@ def archive(project_id: int, body: ArchiveBody, admin: dict = Depends(require_ad
             raise HTTPException(404, "Project not found.")
         if body.archived:
             conn.execute("UPDATE project SET archived_at = COALESCE(archived_at, ?), purge_warned_at = NULL WHERE id = ?", (now_iso(), project_id))
-            conn.execute("DELETE FROM client_session WHERE link_id IN (SELECT id FROM client_link WHERE project_id = ?)", (project_id,))
+            # Links that open only this project stop here; links with other projects keep working for those.
+            conn.execute(
+                """DELETE FROM client_session WHERE link_id IN (
+                       SELECT l.id FROM client_link l JOIN client_link_project cp ON cp.link_id = l.id
+                       WHERE l.all_projects = 0 AND cp.project_id = ?
+                       AND NOT EXISTS (SELECT 1 FROM client_link_project o JOIN project op ON op.id = o.project_id
+                                       WHERE o.link_id = l.id AND o.project_id != ? AND op.archived_at IS NULL))""",
+                (project_id, project_id),
+            )
         else:
             conn.execute("UPDATE project SET archived_at = NULL, purge_warned_at = NULL WHERE id = ?", (project_id,))
         conn.execute("INSERT INTO audit_log(actor, action, detail) VALUES ('admin', ?, ?)", ("project.archived" if body.archived else "project.restored", str(project_id)))

@@ -379,7 +379,7 @@
     linksBox.replaceChildren(
       el("ul", { class: "list" }, links.length ? links.map((l) => el("li", {},
         el("span", { class: "name" }, el("strong", {}, l.label), el("br"),
-          el("span", { class: "meta" }, `${state(l)} · ${l.visitors} visitor(s) · last used ${l.last_used_at ? ago(l.last_used_at) : "never"}${l.expires_at ? ` · expires ${l.expires_at.slice(0, 10)}` : ""}`)),
+          el("span", { class: "meta" }, `${state(l)}${l.all_projects ? " · all projects" : (l.projects || []).length > 1 ? ` · ${l.projects.length} projects` : ""} · ${l.visitors} visitor(s) · last used ${l.last_used_at ? ago(l.last_used_at) : "never"}${l.expires_at ? ` · expires ${l.expires_at.slice(0, 10)}` : ""}`)),
         el("span", { class: "actions" },
           state(l) === "active" ? el("button", { class: "ghost small", onclick: async () => { await navigator.clipboard.writeText(l.url); flash("Link copied."); } }, "Copy link") : null,
           state(l) === "active" ? el("button", { class: "ghost small", onclick: async () => { if (!confirm("Turn this link off? Anyone using it loses access immediately.")) return; await api("POST", `/api/links/${l.id}/revoke`); loadLinks(projectId, linksBox, visitorsBox); } }, "Turn off") : null,

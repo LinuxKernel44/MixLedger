@@ -81,6 +81,24 @@ class DemoStudioRepositoryTest {
         assertTrue(runCatching { repo.updateLink(nora.id, "   ", null, false) }.isFailure)
     }
 
+    @Test fun `a link can open several projects or all of them, and the projects can change`() = runBlocking {
+        val url = repo.createLinkFor("Jérémie", 30, listOf(1, 2), allProjects = false)
+        val made = repo.allLinks().first { it.url == url }
+        assertEquals(listOf(1L, 2L), made.projects.map { it.id }.sorted()); assertTrue(made.severalProjects)
+        assertTrue(repo.links(2).any { it.id == made.id } && repo.links(1).any { it.id == made.id })
+
+        val everyone = repo.updateLink(made.id, null, null, false, allProjects = true)
+        assertTrue(everyone.allProjects); assertEquals("All projects", everyone.project)
+        assertTrue(repo.links(2).any { it.id == made.id })  // an all-projects link shows in every project
+
+        val narrowed = repo.updateLink(made.id, null, null, false, projectIds = listOf(2))
+        assertFalse(narrowed.allProjects); assertEquals(listOf(2L), narrowed.projects.map { it.id })
+        assertEquals(made.url, narrowed.url)  // the URL never changes
+        assertTrue(repo.links(1).none { it.id == made.id })
+        assertTrue(runCatching { repo.updateLink(made.id, null, null, false, projectIds = emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.createLinkFor("x", null, emptyList(), allProjects = false) }.isFailure)
+    }
+
     @Test fun `links and deliveries can be created and turned off, and only manual songs are deletable`() = runBlocking {
         val url = repo.createLink(1, "Sam", 7)
         assertTrue(url.startsWith("https://"))

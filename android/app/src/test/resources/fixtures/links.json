@@ -1,6 +1,14 @@
 [
     {
         "id": 1,
+        "all_projects": false,
+        "projects": [
+            {
+                "id": 1,
+                "name": "Nora - Night Drive EP",
+                "archived": false
+            }
+        ],
         "project_id": 1,
         "project": "Nora - Night Drive EP",
         "project_archived": false,

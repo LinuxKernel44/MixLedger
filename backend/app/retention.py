@@ -35,18 +35,25 @@ def effective_purge_date(archived_at: str, warned_at: str | None, now: datetime 
     return max(due, base + timedelta(days=MIN_NOTICE_DAYS)).strftime("%Y-%m-%d")
 
 
+# Ids of the links that open nothing but this project (one "?" for the explicit list, one for the exclusion): they are
+# deleted with it. Links that also open other projects, and all-projects links, only lose this project.
+_ONLY_THIS = """SELECT l.id FROM client_link l JOIN client_link_project cp ON cp.link_id = l.id
+                WHERE l.all_projects = 0 AND cp.project_id = ?
+                AND NOT EXISTS (SELECT 1 FROM client_link_project o WHERE o.link_id = l.id AND o.project_id != ?)"""
+
+
 def purge_client_data(conn: sqlite3.Connection, project_id: int) -> dict:
     """Erases every client-supplied record of one project. Returns counts (never personal content)."""
     counts = {
         "visitors": conn.execute(
-            "SELECT COUNT(*) FROM visitor v JOIN client_link l ON l.id = v.link_id WHERE l.project_id = ?", (project_id,)
+            f"SELECT COUNT(*) FROM visitor v WHERE v.link_id IN ({_ONLY_THIS})", (project_id, project_id)  # nosec B608: constant fragment
         ).fetchone()[0],
         "comments": conn.execute(
             """SELECT COUNT(*) FROM comment c JOIN mix_version v ON v.id = c.version_id
                JOIN song s ON s.id = v.song_id WHERE s.project_id = ?""",
             (project_id,),
         ).fetchone()[0],
-        "links": conn.execute("SELECT COUNT(*) FROM client_link WHERE project_id = ?", (project_id,)).fetchone()[0],
+        "links": conn.execute(f"SELECT COUNT(*) FROM client_link WHERE id IN ({_ONLY_THIS})", (project_id, project_id)).fetchone()[0],  # nosec B608: constant fragment
     }
     conn.execute("BEGIN")
     # Engineer replies have no visitor, so they would survive the cascade; they answer deleted comments.
@@ -56,7 +63,10 @@ def purge_client_data(conn: sqlite3.Connection, project_id: int) -> dict:
         (project_id,),
     )
     conn.execute("DELETE FROM delivery WHERE project_id = ?", (project_id,))  # delivery links carry the client's name as a label
-    conn.execute("DELETE FROM client_link WHERE project_id = ?", (project_id,))  # cascades visitors, approvals, sessions
+    # Approvals have no cascade from the versions here, and a link that also opens other projects keeps its visitors.
+    conn.execute("DELETE FROM approval WHERE song_id IN (SELECT id FROM song WHERE project_id = ?)", (project_id,))
+    conn.execute(f"DELETE FROM client_link WHERE id IN ({_ONLY_THIS})", (project_id, project_id))  # nosec B608: constant fragment; cascades visitors, sessions
+    conn.execute("DELETE FROM client_link_project WHERE project_id = ?", (project_id,))  # links with other projects lose this one
     conn.execute("UPDATE mix_version SET published = 0, published_at = NULL WHERE song_id IN (SELECT id FROM song WHERE project_id = ?)", (project_id,))
     conn.execute("UPDATE project SET client_data_purged_at = ? WHERE id = ?", (now_iso(), project_id))
     conn.execute(

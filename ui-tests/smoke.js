@@ -49,8 +49,8 @@ const check = (cond, msg) => { if (!cond) { errors.push(`FAILED: ${msg}`); } els
   // ---------------- client page ----------------
   const version = (id, no, extra = {}) => ({ id, version_no: no, file: `Song_v${no}.wav`, published_at: "2026-12-01T10:00:00Z", duration: 120, label: "", note: "", lufs: -14, ...extra });
   const clientRoutes = {
-    "GET /api/client/me": { body: { project: "Album", name: "Alex", csrf: "c" } },
-    "GET /api/client/songs": { body: [{ id: 1, name: "First Song", status: "Ready for your review", state: "in_review" }, { id: 4, name: "Second Song", status: "Ready for your review", state: "in_review" }] },
+    "GET /api/client/me": { body: { project: "Album and Single", projects: ["Album", "Single"], name: "Alex", csrf: "c" } },
+    "GET /api/client/songs": { body: [{ id: 1, name: "First Song", project: "Album", status: "Ready for your review", state: "in_review" }, { id: 4, name: "Second Song", project: "Single", status: "Ready for your review", state: "in_review" }] },
     "GET /api/client/songs/1": { body: { id: 1, name: "First Song", status: "Ready for your review", state: "in_review", latest_version_id: 12,
       versions: [version(11, 1), version(12, 2, { label: "Brighter", note: "Lifted the vocal" })], references: [{ id: 5, label: "Hit single", lufs: -9 }] } },
     "GET /api/client/versions/12/stream": { body: { url: "https://dl.dropboxusercontent.com/a", lufs: -14 } },
@@ -66,6 +66,7 @@ const check = (cond, msg) => { if (!cond) { errors.push(`FAILED: ${msg}`); } els
   let c = makeWindow("client.html", ["assets/player.js", "assets/client.js"], clientRoutes, "c/");
   await sleep(100);
   check(text(c.w).includes("First Song"), "client: song list renders");
+  check(text(c.w).includes("Album") && text(c.w).includes("Single"), "client: with several projects each song names its project");
   const waitingCards = [...c.w.document.querySelectorAll("a.waiting")].map((a) => a.textContent);
   check(waitingCards.length === 2 && waitingCards[0].includes("First Song") && waitingCards[1].includes("Second Song"), "client: one 'Waiting for you' card per song in review");
   c.w.location.hash = "#/song/1";

@@ -267,6 +267,17 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_delivery_item ON delivery_item(delivery_id);
     """,
+    # 8: a client link can cover several projects, or all of them (client_link.project_id stays as the first project)
+    """
+    ALTER TABLE client_link ADD COLUMN all_projects INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE client_link_project (
+        link_id INTEGER NOT NULL REFERENCES client_link(id) ON DELETE CASCADE,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        PRIMARY KEY (link_id, project_id)
+    );
+    CREATE INDEX idx_client_link_project_project ON client_link_project(project_id);
+    INSERT INTO client_link_project(link_id, project_id) SELECT id, project_id FROM client_link;
+    """,
 ]
 
 

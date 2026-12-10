@@ -113,26 +113,41 @@ class StudioContractTest {
         assertEquals("night", searchRequest.url.queryParameter("q"))
     }
 
-    @Test fun `every link of every project, and the requests that rename, extend, turn off and back on`() = runBlocking {
+    @Test fun `every link of every project, and the requests that rename, extend, move, turn off and back on`() = runBlocking {
         serve("links_all"); serve("link_updated"); ok(); ok()
         val all = repo.allLinks()
         assertEquals("/api/links", server.takeRequest().url.encodedPath)
-        assertEquals(listOf("Label A&R", "Nora"), all.map { it.label })
-        assertTrue(all.first().revoked && !all.first().active)
-        assertEquals("The Wolves - Debut", all.first().project)
+        assertEquals(listOf("Label", "Jérémie", "Nora"), all.map { it.label })
+        assertTrue(all[0].revoked && !all[0].active && all[0].severalProjects)
+        assertEquals("Lives à mixer and Prêts à mixer", all[0].project)
+        assertTrue(all[1].allProjects && all[1].severalProjects && all[1].project == "All projects")
+        assertFalse(all[2].severalProjects)
 
-        val updated = repo.updateLink(1, "Nora M.", null, neverExpires = true)
+        val updated = repo.updateLink(2, "Jérémie", null, neverExpires = true, projectIds = listOf(2))
         assertNull(updated.expiresAt)
+        assertEquals(listOf(2L), updated.projects.map { it.id })
         val patch = server.takeRequest()
-        assertEquals("PATCH", patch.method); assertEquals("/api/links/1", patch.url.encodedPath); assertEquals("tok", patch.headers["X-CSRF-Token"])
+        assertEquals("PATCH", patch.method); assertEquals("/api/links/2", patch.url.encodedPath); assertEquals("tok", patch.headers["X-CSRF-Token"])
         val body = patch.body!!.utf8()
-        assertTrue(""""label":"Nora M."""" in body && """"never_expires":true""" in body && "expires_days" !in body)
+        assertTrue(""""never_expires":true""" in body && """"project_ids":[2]""" in body && "expires_days" !in body && "all_projects" !in body)
 
         repo.restoreLink(2)
         val restore = server.takeRequest()
         assertEquals("POST", restore.method); assertEquals("/api/links/2/restore", restore.url.encodedPath)
         repo.revokeLink(2)
         assertEquals("/api/links/2/revoke", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun `a link for several projects or all of them is created with one request`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(201).addHeader("Content-Type", "application/json").body("""{"id":7,"url":"https://x.example/p/abc"}""").build())
+        server.enqueue(MockResponse.Builder().code(201).addHeader("Content-Type", "application/json").body("""{"id":8,"url":"https://x.example/p/def"}""").build())
+        assertEquals("https://x.example/p/abc", repo.createLinkFor("Jérémie", 30, listOf(1, 2), allProjects = false))
+        val several = server.takeRequest()
+        assertEquals("POST", several.method); assertEquals("/api/links", several.url.encodedPath)
+        val body = several.body!!.utf8()
+        assertTrue(""""project_ids":[1,2]""" in body && """"expires_days":30""" in body)
+        repo.createLinkFor("Everyone", null, emptyList(), allProjects = true)
+        assertTrue(""""all_projects":true""" in server.takeRequest().body!!.utf8())
     }
 
     @Test fun `links, visitors and deliveries`() = runBlocking {

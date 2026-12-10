@@ -43,7 +43,8 @@ import io.github.linuxkernel44.mixledger.ui.studio.tone
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
 import io.github.linuxkernel44.mixledger.ui.util.relativeTime
 
-private fun ClientSong.meta() = listOf(versionTag, sentAt?.let { "sent ${relativeTime(it)}" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun ClientSong.meta(withProject: Boolean = false) =
+    listOf(project.takeIf { withProject }.orEmpty(), versionTag, sentAt?.let { "sent ${relativeTime(it)}" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
 
 @Composable
 fun ClientStatusPill(label: String, state: String) = StatusPill(label, SongStatus.of(state).tone())
@@ -64,13 +65,14 @@ fun ClientHome(pad: PaddingValues, env: ClientEnv, onFooter: @Composable () -> U
             )
         }
         Loaded(songs) { list ->
-            val waiting = list.firstOrNull { it.state == "in_review" }
-            if (waiting != null) WaitingCard(waiting) { env.openSong(waiting.id) }
+            val several = list.map { it.project }.distinct().size > 1
+            // One card for every song waiting on the client, not just the first.
+            list.filter { it.state == "in_review" }.forEach { waiting -> WaitingCard(waiting, several) { env.openSong(waiting.id) } }
             Section("Your songs") {
                 if (list.isEmpty()) Muted("Nothing has been shared with you yet. Check back soon.")
                 else FlushCard {
                     list.forEachIndexed { i, s ->
-                        ListRow(s.name, sub = s.meta().ifEmpty { null }, first = i == 0, onClick = { env.openSong(s.id) }, trailing = { ClientStatusPill(s.status, s.state) })
+                        ListRow(s.name, sub = s.meta(several).ifEmpty { null }, first = i == 0, onClick = { env.openSong(s.id) }, trailing = { ClientStatusPill(s.status, s.state) })
                     }
                 }
             }
@@ -87,12 +89,12 @@ fun ClientHome(pad: PaddingValues, env: ClientEnv, onFooter: @Composable () -> U
 }
 
 @Composable
-private fun WaitingCard(song: ClientSong, onOpen: () -> Unit) {
+private fun WaitingCard(song: ClientSong, withProject: Boolean, onOpen: () -> Unit) {
     val c = MixTheme.colors
     MxCard {
         Eyebrow("Waiting for you", color = c.accent)
         MxText("${song.name} is ready for your review", style = MixTheme.type.name)
-        Muted(song.meta())
+        Muted(song.meta(withProject))
         MxButton("Listen and review", onOpen, icon = MxIcons.Play)
     }
 }

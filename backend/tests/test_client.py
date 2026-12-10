@@ -214,6 +214,144 @@ def test_all_links_are_listed_with_their_project(env):
     assert TestClient(app, base_url=BASE).get("/api/links").status_code == 401
 
 
+# ---- links that open several projects or all of them ----------------------------------------------------------------
+
+
+def project_ids(settings):
+    with db.open_db(settings.db_path) as conn:
+        return {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM project")}
+
+
+def open_link(app, token):
+    client = TestClient(app, base_url=BASE)
+    assert client.get(f"/p/{token}", follow_redirects=False).status_code == 303
+    client.headers["X-CSRF-Token"] = client.get("/api/client/me").json()["csrf"]
+    return client
+
+
+def scoped_link(admin, **body):
+    r = admin.post("/api/links", json={"label": "Jeremie", **body})
+    assert r.status_code == 201, r.text
+    return r.json()["id"], r.json()["url"].rsplit("/", 1)[-1]
+
+
+def test_a_link_for_several_projects_opens_each_of_them(ready):
+    app, settings, admin, single = ready
+    ids = project_ids(settings)
+    assert {s["name"] for s in single.get("/api/client/songs").json()} == {"Song One", "Song Two"}  # one project: as before
+
+    _, token = scoped_link(admin, project_ids=[ids["Client"], ids["Other"]])
+    client = open_link(app, token)
+    songs = {s["name"]: s["project"] for s in client.get("/api/client/songs").json()}
+    assert songs == {"Hidden Song": "Other", "Song One": "Client", "Song Two": "Client"}
+    me = client.get("/api/client/me").json()
+    assert me["project"] == "Client and Other" and me["projects"] == ["Client", "Other"]
+    hidden = song_id(settings, "Hidden Song")
+    version = client.get(f"/api/client/songs/{hidden}").json()["latest_version_id"]
+    assert client.get(f"/api/client/versions/{version}/stream").status_code == 200
+    assert single.get(f"/api/client/songs/{hidden}").status_code == 404  # the one-project link still cannot see it
+
+
+def test_an_all_projects_link_follows_new_projects_and_skips_archived_ones(ready):
+    app, settings, admin, _ = ready
+    ids = project_ids(settings)
+    link_id, token = scoped_link(admin, all_projects=True)
+    client = open_link(app, token)
+    assert client.get("/api/client/me").json()["project"] == "All projects"
+    assert {s["name"] for s in client.get("/api/client/songs").json()} == {"Song One", "Song Two", "Hidden Song"}
+
+    admin.post(f"/api/projects/{ids['Other']}/archive", json={"archived": True})
+    assert {s["name"] for s in client.get("/api/client/songs").json()} == {"Song One", "Song Two"}  # same session still works
+
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("INSERT INTO project(name, dropbox_path) VALUES ('Late', '/Late')")
+    sync_project(settings, "Late", [entry("/Late/New Song/a.wav"), entry("/Late/New Song/Mixes/New Song_v1.wav", rev="n1")])
+    for vid in version_ids(settings, "New Song"):
+        admin.post(f"/api/versions/{vid}/publish", json={"published": True})
+    assert "New Song" in {s["name"] for s in client.get("/api/client/songs").json()}
+    row = next(r for r in admin.get("/api/links").json() if r["id"] == link_id)
+    assert row["all_projects"] is True and row["project"] == "All projects"
+
+
+def test_the_projects_of_a_link_can_change_without_changing_its_url(ready):
+    app, settings, admin, _ = ready
+    ids = project_ids(settings)
+    link_id, token = scoped_link(admin, project_ids=[ids["Client"]])
+    client = open_link(app, token)
+    assert "Hidden Song" not in {s["name"] for s in client.get("/api/client/songs").json()}
+
+    patched = admin.patch(f"/api/links/{link_id}", json={"project_ids": [ids["Client"], ids["Other"]]}).json()
+    assert [p["name"] for p in patched["projects"]] == ["Client", "Other"] and patched["all_projects"] is False
+    assert "Hidden Song" in {s["name"] for s in client.get("/api/client/songs").json()}  # live for the open session
+    assert open_link(app, token).get("/api/client/me").status_code == 200  # the same URL
+
+    assert admin.patch(f"/api/links/{link_id}", json={"all_projects": True}).json()["all_projects"] is True
+    back = admin.patch(f"/api/links/{link_id}", json={"project_ids": [ids["Other"]]}).json()
+    assert back["all_projects"] is False and back["project"] == "Other"
+    assert "Song One" not in {s["name"] for s in client.get("/api/client/songs").json()}
+    assert admin.patch(f"/api/links/{link_id}", json={"all_projects": True, "project_ids": [ids["Client"]]}).status_code == 422
+    assert admin.patch(f"/api/links/{link_id}", json={"project_ids": [9999]}).status_code == 404
+    assert admin.patch(f"/api/links/{link_id}", json={"project_ids": []}).status_code == 404
+    assert admin.post("/api/links", json={"label": "x", "project_ids": []}).status_code == 404
+
+
+def test_the_per_project_list_shows_the_links_that_open_that_project(ready):
+    _, settings, admin, _ = ready
+    ids = project_ids(settings)
+    scoped_link(admin, project_ids=[ids["Client"], ids["Other"]])
+    scoped_link(admin, all_projects=True)
+    assert len(admin.get(f"/api/projects/{ids['Other']}/links").json()) == 2  # the two multi links, not the single one
+    assert len(admin.get(f"/api/projects/{ids['Client']}/links").json()) == 3
+
+
+def test_archiving_a_project_only_stops_the_links_that_open_nothing_else(ready):
+    app, settings, admin, single = ready
+    ids = project_ids(settings)
+    _, token = scoped_link(admin, project_ids=[ids["Client"], ids["Other"]])
+    both = open_link(app, token)
+    admin.post(f"/api/projects/{ids['Client']}/archive", json={"archived": True})
+    assert single.get("/api/client/me").status_code == 401
+    assert {s["name"] for s in both.get("/api/client/songs").json()} == {"Hidden Song"}
+    admin.post(f"/api/projects/{ids['Other']}/archive", json={"archived": True})
+    assert both.get("/api/client/me").status_code == 401  # nothing left to open
+
+
+def test_purging_a_project_keeps_links_that_open_other_projects(ready):
+    from app import retention
+
+    app, settings, admin, single = ready
+    ids = project_ids(settings)
+    multi_id, token = scoped_link(admin, project_ids=[ids["Client"], ids["Other"]])
+    both = open_link(app, token)
+    both.post("/api/client/identify", json={"name": "Jeremie"})
+    with db.open_db(settings.db_path) as conn:
+        counts = retention.purge_client_data(conn, ids["Client"])
+        left = {r["id"] for r in conn.execute("SELECT id FROM client_link")}
+        scope = [r["project_id"] for r in conn.execute("SELECT project_id FROM client_link_project WHERE link_id = ?", (multi_id,))]
+        visitors = conn.execute("SELECT COUNT(*) FROM visitor WHERE link_id = ?", (multi_id,)).fetchone()[0]
+    assert counts["links"] == 1  # only the link that opened nothing but this project
+    assert left == {multi_id} and scope == [ids["Other"]] and visitors == 1
+
+
+def test_migration_gives_every_existing_link_its_project(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    conn = db.connect(path)
+    conn.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+    for version, script in enumerate(db.MIGRATIONS[:7], start=1):
+        for statement in db._split(script):
+            conn.execute(statement)
+        conn.execute("INSERT INTO schema_version(version) VALUES (?)", (version,))
+    conn.execute("INSERT INTO project(name, dropbox_path) VALUES ('Old', '/Old')")
+    conn.execute("INSERT INTO client_link(project_id, label, token_hash, token_enc) VALUES (1, 'Jeremie', 'h', x'00')")
+    db.migrate(conn)
+    row = conn.execute("SELECT all_projects FROM client_link").fetchone()
+    scope = conn.execute("SELECT link_id, project_id FROM client_link_project").fetchall()
+    conn.close()
+    assert isinstance(row, sqlite3.Row) and row["all_projects"] == 0 and [(r[0], r[1]) for r in scope] == [(1, 1)]
+
+
 def test_client_cookie_does_not_open_admin_api(ready):
     _, _, _, client = ready
     for path in ("/api/projects", "/api/dashboard", "/api/songs/1", "/api/versions/song/1", "/api/dropbox/status"):

@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.linuxkernel44.mixledger.data.studio.LinkDto
+import io.github.linuxkernel44.mixledger.data.studio.ProjectSummary
 import io.github.linuxkernel44.mixledger.ui.components.Eyebrow
 import io.github.linuxkernel44.mixledger.ui.components.MxButton
 import io.github.linuxkernel44.mixledger.ui.components.MxButtonStyle
@@ -48,20 +50,58 @@ enum class LinkFilter(val label: String) {
 fun shareMessage(label: String, url: String) =
     "Hi ${label.trim().ifEmpty { "there" }}, here is your private link to listen to the mixes and leave comments. No account needed:\n$url"
 
-/** Pieces of the Edit form: what to send to the server for the name and the expiry chosen. */
-class LinkEdit(val label: String?, val expiresDays: Int?, val neverExpires: Boolean) {
-    val isNoop get() = label == null && expiresDays == null && !neverExpires
+/** Which projects a link opens in the pickers: [all] means every project (also future ones), otherwise the [ids]. */
+data class ScopeChoice(val ids: Set<Long>, val all: Boolean) {
+    /** Tapping a project: from "all" it narrows to that one; otherwise it toggles, never leaving the list empty. */
+    fun toggle(id: Long): ScopeChoice = when {
+        all -> ScopeChoice(setOf(id), false)
+        id in ids -> if (ids.size > 1) copy(ids = ids - id) else this
+        else -> copy(ids = ids + id)
+    }
+
+    /** Tapping "All projects": on, or back to the projects that were ticked. */
+    fun toggleAll(): ScopeChoice = copy(all = !all)
+
+    fun summary(names: Map<Long, String>): String = when {
+        all -> "Every project, including the ones you add later"
+        ids.size == 1 -> names[ids.first()] ?: "1 project"
+        else -> "${ids.size} projects"
+    }
+}
+
+fun scopeOf(l: LinkDto) = ScopeChoice(l.projects.map { it.id }.toSet(), l.allProjects)
+
+/** Pieces of the Edit form: what to send to the server for the name, the expiry and the projects chosen. */
+class LinkEdit(
+    val label: String?,
+    val expiresDays: Int?,
+    val neverExpires: Boolean,
+    val projectIds: List<Long>? = null,
+    val allProjects: Boolean? = null,
+) {
+    val isNoop get() = label == null && expiresDays == null && !neverExpires && projectIds == null && allProjects == null
 }
 
 const val KEEP_EXPIRY = -1
 
-/** [choice] is [KEEP_EXPIRY], 0 for never, or a number of days from now. A name equal to the current one is not sent. */
-fun linkEdit(current: LinkDto, name: String, choice: Int): LinkEdit {
+/**
+ * [choice] is [KEEP_EXPIRY], 0 for never, or a number of days from now. A name equal to the current one, and a scope equal
+ * to the current one, are not sent.
+ */
+fun linkEdit(current: LinkDto, name: String, choice: Int, scope: ScopeChoice = scopeOf(current)): LinkEdit {
     val trimmed = name.trim()
+    val before = scopeOf(current)
+    val (ids, all) = when {
+        scope.all -> if (before.all) null to null else null to true
+        !before.all && scope.ids == before.ids -> null to null
+        else -> scope.ids.sorted() to null
+    }
     return LinkEdit(
         label = trimmed.takeIf { it.isNotEmpty() && it != current.label },
         expiresDays = choice.takeIf { it > 0 },
         neverExpires = choice == 0,
+        projectIds = ids,
+        allProjects = all,
     )
 }
 
@@ -81,7 +121,7 @@ fun LinkRow(l: LinkDto, first: Boolean, showProject: Boolean = false) {
     val env = LocalStudio.current
     val context = LocalContext.current
     var editing by rememberSaveable(l.id) { mutableStateOf(false) }
-    val where = if (showProject && l.project.isNotEmpty()) l.project + (if (l.projectArchived) " (archived)" else "") + "\n" else ""
+    val where = if ((showProject || l.severalProjects) && l.project.isNotEmpty()) l.project + (if (l.projectArchived) " (archived)" else "") + "\n" else ""
     ListRow(
         l.label,
         sub = where + linkState(l),
@@ -105,7 +145,7 @@ fun LinkRow(l: LinkDto, first: Boolean, showProject: Boolean = false) {
                     MxButton("Delete", {
                         env.confirm(Confirm("Delete this link?", "This also deletes its visitors' names, comments and approvals. This cannot be undone.", "Delete") { env.run(block = { env.repo.deleteLink(l.id) }) })
                     }, style = MxButtonStyle.Ghost, small = true)
-                    if (showProject && l.projectId != 0L) MxButton("Open project", { env.push(Route.Project(l.projectId)) }, style = MxButtonStyle.Ghost, small = true)
+                    if (showProject && !l.severalProjects && l.projectId != 0L) MxButton("Open project", { env.push(Route.Project(l.projectId)) }, style = MxButtonStyle.Ghost, small = true)
                 }
                 if (editing) LinkEditor(l, onDone = { editing = false })
             }
@@ -119,27 +159,43 @@ private fun LinkEditor(l: LinkDto, onDone: () -> Unit) {
     var name by rememberSaveable(l.id) { mutableStateOf(l.label) }
     // An expired link has nothing to keep: start on 30 days.
     var choice by rememberSaveable(l.id) { mutableStateOf(if (l.expired) 30 else KEEP_EXPIRY) }
+    var scope by remember(l.id) { mutableStateOf(scopeOf(l)) }
+    val projects = rememberResource("link-projects") { env.repo.projects() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         MxTextField(name, { name = it }, placeholder = "Who is it for?")
+        ScopePicker(projects.value.orEmpty(), scope, { scope = it })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!l.expired) MxChip(l.expiresAt?.let { "Keep: expires ${dateLabel(it)}" } ?: "Keep: never expires", choice == KEEP_EXPIRY, { choice = KEEP_EXPIRY })
             ExpiryChoices.forEach { (label, days) -> MxChip(if (days != null) "Expires in $label" else "Never expires", choice == (days ?: 0), { choice = days ?: 0 }) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MxButton("Save", {
-                val edit = linkEdit(l, name, choice)
+                val edit = linkEdit(l, name, choice, scope)
                 when {
                     name.isBlank() -> env.toast("Enter who this link is for.")
                     edit.isNoop -> onDone()
                     else -> env.run(
                         success = if (l.revoked) "Link updated. It is still turned off." else "Link updated.",
-                        block = { env.repo.updateLink(l.id, edit.label, edit.expiresDays, edit.neverExpires) },
+                        block = { env.repo.updateLink(l.id, edit.label, edit.expiresDays, edit.neverExpires, edit.projectIds, edit.allProjects) },
                         after = onDone,
                     )
                 }
             }, small = true)
             MxButton("Cancel", onDone, style = MxButtonStyle.Ghost, small = true)
         }
+    }
+}
+
+/** Chips to choose what a link opens: "All projects" or one or more projects. */
+@Composable
+fun ScopePicker(projects: List<ProjectSummary>, scope: ScopeChoice, onChange: (ScopeChoice) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Muted("Opens")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MxChip("All projects", scope.all, { onChange(scope.toggleAll()) })
+            projects.forEach { p -> MxChip(p.name, !scope.all && p.id in scope.ids, { onChange(scope.toggle(p.id)) }) }
+        }
+        Muted(scope.summary(projects.associate { it.id to it.name }))
     }
 }
 
@@ -151,7 +207,8 @@ fun LinksScreen(pad: PaddingValues) {
     var filter by rememberSaveable { mutableStateOf(LinkFilter.All) }
     val all = rememberResource("all-links") { env.repo.allLinks() }
     val projects = rememberResource("link-projects") { env.repo.projects() }
-    var projectId by rememberSaveable { mutableStateOf(0L) }
+    var picked by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
+    var everything by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var days by rememberSaveable { mutableStateOf(30) } // 0 = never
 
@@ -174,21 +231,17 @@ fun LinksScreen(pad: PaddingValues) {
         MxCard {
             Eyebrow("New client link")
             if (choices.isEmpty()) Muted("Add a project first.") else {
-                Muted("Project")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val selected = projectId.takeIf { id -> choices.any { it.id == id } } ?: choices.first().id
-                    choices.forEach { p -> MxChip(p.name, selected == p.id, { projectId = p.id }) }
-                }
+                val scope = ScopeChoice(picked.filter { id -> choices.any { it.id == id } }.ifEmpty { listOf(choices.first().id) }.toSet(), everything)
+                ScopePicker(choices, scope, { picked = it.ids.toList(); everything = it.all })
                 MxTextField(name, { name = it }, placeholder = "Who is it for? (e.g. Nora)")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExpiryChoices.forEach { (label, d) -> MxChip(if (d != null) "Expires: $label" else "Never expires", days == (d ?: 0), { days = d ?: 0 }) }
                 }
                 MxButton("Create link", {
                     val who = name.trim()
-                    val target = projectId.takeIf { id -> choices.any { it.id == id } } ?: choices.first().id
                     if (who.isEmpty()) env.toast("Enter who this link is for.")
                     else env.scope.launchCatching(env) {
-                        val url = env.repo.createLink(target, who, days.takeIf { it > 0 })
+                        val url = env.repo.createLinkFor(who, days.takeIf { it > 0 }, scope.ids.toList(), scope.all)
                         env.copy("Client link", url)
                         env.toast("Link created and copied.")
                         name = ""

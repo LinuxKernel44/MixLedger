@@ -2,7 +2,9 @@ package io.github.linuxkernel44.mixledger.studio
 
 import io.github.linuxkernel44.mixledger.data.studio.LinkDto
 import io.github.linuxkernel44.mixledger.ui.studio.KEEP_EXPIRY
+import io.github.linuxkernel44.mixledger.data.studio.LinkProject
 import io.github.linuxkernel44.mixledger.ui.studio.LinkFilter
+import io.github.linuxkernel44.mixledger.ui.studio.ScopeChoice
 import io.github.linuxkernel44.mixledger.ui.studio.linkEdit
 import io.github.linuxkernel44.mixledger.ui.studio.shareMessage
 import org.junit.Assert.assertEquals
@@ -49,5 +51,34 @@ class LinksScreenLogicTest {
         assertNull(days.label); assertEquals(30, days.expiresDays); assertFalse(days.neverExpires)
         val never = linkEdit(l, "Nora", 0)
         assertNull(never.expiresDays); assertTrue(never.neverExpires)
+    }
+
+    private fun scoped(vararg ids: Long, all: Boolean = false) =
+        link(1, "Jérémie").copy(allProjects = all, projects = ids.map { LinkProject(it, "P$it") })
+
+    @Test fun `tapping projects builds the scope and never leaves it empty`() {
+        var c = ScopeChoice(setOf(1), false)
+        c = c.toggle(2); assertEquals(setOf(1L, 2L), c.ids)
+        c = c.toggle(1); assertEquals(setOf(2L), c.ids)
+        assertEquals(setOf(2L), c.toggle(2).ids)  // the last project stays
+        c = c.toggleAll(); assertTrue(c.all)
+        c = c.toggle(3); assertFalse(c.all); assertEquals(setOf(3L), c.ids)  // from "all", a project narrows to it
+        assertEquals("Every project, including the ones you add later", ScopeChoice(setOf(1), true).summary(emptyMap()))
+        assertEquals("2 projects", ScopeChoice(setOf(1, 2), false).summary(emptyMap()))
+        assertEquals("Lives", ScopeChoice(setOf(1), false).summary(mapOf(1L to "Lives")))
+    }
+
+    @Test fun `editing the scope sends it only when it changed`() {
+        val one = scoped(1)
+        assertTrue(linkEdit(one, "Jérémie", KEEP_EXPIRY).isNoop)  // untouched scope: nothing to send
+        assertTrue(linkEdit(one, "Jérémie", KEEP_EXPIRY, ScopeChoice(setOf(1), false)).isNoop)
+        val more = linkEdit(one, "Jérémie", KEEP_EXPIRY, ScopeChoice(setOf(1, 2), false))
+        assertEquals(listOf(1L, 2L), more.projectIds); assertNull(more.allProjects)
+        val everything = linkEdit(one, "Jérémie", KEEP_EXPIRY, ScopeChoice(setOf(1), true))
+        assertNull(everything.projectIds); assertEquals(true, everything.allProjects)
+        val all = scoped(1, all = true)
+        assertTrue(linkEdit(all, "Jérémie", KEEP_EXPIRY).isNoop)
+        val back = linkEdit(all, "Jérémie", KEEP_EXPIRY, ScopeChoice(setOf(2), false))
+        assertEquals(listOf(2L), back.projectIds)  // leaving "all" names the projects explicitly
     }
 }

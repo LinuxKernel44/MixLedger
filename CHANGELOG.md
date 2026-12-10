@@ -5,6 +5,18 @@ repository is released.
 
 ## Unreleased
 
+### Links that open several projects, or all of them (Android 1.3.0 and server)
+- A client link can now open **several projects at once or every project** (including the ones you add later), instead of
+  exactly one. The URL never changes when you change what it opens, so a link already sent keeps working. Archived
+  projects drop out by themselves. The client page shows each song's project when a link covers more than one.
+- Android: the new-link form and the Edit form of each link have a project picker ("All projects" or one or more
+  projects); a project's own form has "Also open all my other projects". The client side of the app also shows one
+  "Waiting for you" card per song in review, like the site.
+- Server: migration 8 (`client_link.all_projects`, `client_link_project`; every existing link keeps its project), `POST /api/links`
+  (label, expiry, `project_ids` or `all_projects`), `PATCH /api/links/{id}` also takes `project_ids` / `all_projects`, and
+  the link list returns `all_projects`, `projects` and a one-line `project`. Archiving a project only stops the links that
+  open nothing else; purging a project's client data keeps links that open other projects (it only removes this one).
+
 ### Android app 1.2.0 and the link API
 - **Client links, fully managed from the app.** A new **Client links** screen (More → Studio) lists every link of every
   project with filters (all, active, not opened yet, off or expired) and creates links for any project. Each link can be
