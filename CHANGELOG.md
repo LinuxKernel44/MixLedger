@@ -5,6 +5,10 @@ repository is released.
 
 ## Unreleased
 
+### Android app 1.0.1
+- Fix the launcher icon: the bars were dark ink on a dark tile on some launchers and vanished. The icon now uses a fixed dark
+  tile with light bars, drawn larger.
+
 ### Android app 1.0.0
 - First release. Unit tests (networking, offline queue, links, alerts, player), UI tests that drive the real app through the
   demo (run in CI on an emulator and by hand on Android 9 and 14), and a release build checked for R8 shrinking.
