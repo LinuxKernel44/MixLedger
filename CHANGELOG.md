@@ -5,6 +5,9 @@ repository is released.
 
 ## Unreleased
 
+### License
+- The project is now released under the Apache License 2.0.
+
 ### Android app 1.0.1
 - Fix the launcher icon: the bars were dark ink on a dark tile on some launchers and vanished. The icon now uses a fixed dark
   tile with light bars, drawn larger.

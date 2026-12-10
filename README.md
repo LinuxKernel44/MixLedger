@@ -284,4 +284,8 @@ MixLedger/
 
 MixLedger runs in production for one engineer. It is built for a single admin and a small circle of clients, not as a multi-tenant service.
 
-Copyright © 2026 the MixLedger authors. All rights reserved until a license is added.
+## License
+
+Copyright © 2026 the MixLedger authors. Licensed under the [Apache License 2.0](LICENSE).
+
+The Android app uses [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant, also Apache-2.0.
