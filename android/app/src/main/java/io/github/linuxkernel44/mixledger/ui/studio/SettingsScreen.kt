@@ -21,6 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import io.github.linuxkernel44.mixledger.BuildConfig
 import io.github.linuxkernel44.mixledger.data.UiSettingsStore
 import io.github.linuxkernel44.mixledger.notify.StudioAlerts
 import io.github.linuxkernel44.mixledger.ui.components.Eyebrow
@@ -44,7 +47,7 @@ fun formatBytes(bytes: Long): String = when {
 
 /** App settings that are not about looks: alerts, offline storage, the privacy contact, the checklist, links. */
 @Composable
-fun StudioSettingsScreen(pad: PaddingValues, ui: UiSettingsStore, demo: Boolean, onClearSaved: () -> Unit) {
+fun StudioSettingsScreen(pad: PaddingValues, ui: UiSettingsStore, demo: Boolean, serverHost: String?, onClearSaved: () -> Unit) {
     val env = LocalStudio.current
     val context = LocalContext.current
     val c = MixTheme.colors
@@ -104,20 +107,37 @@ fun StudioSettingsScreen(pad: PaddingValues, ui: UiSettingsStore, demo: Boolean,
         PrivacyContactCard()
         ChecklistCard()
 
-        MxCard {
-            Eyebrow("Links")
-            Muted("Client and delivery links open in this app when Android has verified it for your server. If a link opens in the browser instead, allow it here.")
-            if (Build.VERSION.SDK_INT >= 31) {
-                MxButton("Open by default settings", {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, android.net.Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
-                }, style = MxButtonStyle.Ghost, fullWidth = true)
-            }
-            Muted("You can always paste a link on the first screen instead.")
+        LinksCard(serverHost)
+    }
+}
+
+/** Which domain this build opens links for, whether it matches the server, and what Android says about it. */
+@Composable
+private fun LinksCard(serverHost: String?) {
+    val context = LocalContext.current
+    val c = MixTheme.colors
+    var refresh by remember { mutableStateOf(0) }
+    // The person comes back from Android's own settings: read the state again.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
+    val state = remember(refresh) { readLinkState(context) }
+    val advice = linkAdvice(BuildConfig.APP_LINK_HOST, serverHost, state.domain, state.allowed)
+    MxCard {
+        Eyebrow("Links")
+        Muted("Client and delivery links open in this app when Android has verified it for the server's domain.")
+        MxText("Domain built into this app: ${BuildConfig.APP_LINK_HOST}", color = c.ink)
+        if (serverHost != null) MxText("Your server: ${normalizeHost(serverHost)}", color = c.ink)
+        MxText(advice.headline, color = if (advice.ok) c.primary else c.accent)
+        Muted(advice.detail)
+        if (Build.VERSION.SDK_INT >= 31) {
+            MxButton("Open by default settings", {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, android.net.Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }, style = MxButtonStyle.Ghost, fullWidth = true)
         }
+        Muted("You can always paste a link on the first screen instead.")
     }
 }
 

@@ -78,7 +78,8 @@ The manifest accepts `https://HOST/p/...` and `https://HOST/d/...`, where `HOST`
 `mixledger.example.com`). For Android to trust the app for that host, the server must publish
 `/.well-known/assetlinks.json`: set `MIXLEDGER_ANDROID_CERT_SHA256` to the fingerprint of your signing key
 (`keytool -list -v -keystore mixledger-release.jks`) and redeploy. Without it, links simply open in the browser, and the
-app still accepts pasted links.
+app still accepts pasted links. *Settings → Links* shows the built-in domain next to your server's and Android's verification
+state. Android takes the list of domains from the manifest, so it cannot be changed while the app runs.
 
 ## Liquid Glass
 

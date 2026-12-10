@@ -31,10 +31,11 @@ android {
         applicationId = "io.github.linuxkernel44.mixledger"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLinkHost"] = appLinkHost
+        buildConfigField("String", "APP_LINK_HOST", "\"$appLinkHost\"")
     }
 
     signingConfigs {

@@ -5,6 +5,13 @@ repository is released.
 
 ## Unreleased
 
+### Android app 1.1.1
+- **Settings → Links** now explains the link situation instead of only pointing at Android: the domain built into the
+  app, your server's domain, and what Android actually says (verified, approved by hand, not used, or link opening off),
+  with the next step. It refreshes when you come back from Android's "Open by default" screen. Android reads the domains
+  a link-opening app accepts from its manifest, fixed when the app is built, so a domain cannot be added from inside the
+  app; when the build and the server differ, the card says so and names the `APP_LINK_HOST` to build with.
+
 ### Client page
 - The home page now shows one "Waiting for you" card for every song in review, not only the first one alphabetically.
 

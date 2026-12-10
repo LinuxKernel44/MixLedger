@@ -181,7 +181,7 @@ fun StudioShell(
                     is Route.Song -> SongScreen(pad, route.id)
                     Route.Journal -> JournalScreen(pad)
                     Route.Search -> SearchScreen(pad)
-                    Route.Settings -> actions.settings?.let { StudioSettingsScreen(pad, it, demo, actions.onClearSaved) }
+                    Route.Settings -> actions.settings?.let { StudioSettingsScreen(pad, it, demo, if (demo) null else host, actions.onClearSaved) }
                     null -> when (tab) {
                         0 -> DashboardScreen(pad, username)
                         1 -> ProjectsScreen(pad)
