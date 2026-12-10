@@ -23,7 +23,6 @@ import io.github.linuxkernel44.mixledger.ui.studio.StudioActions
 import io.github.linuxkernel44.mixledger.ui.studio.StudioShell
 import io.github.linuxkernel44.mixledger.ui.studio.ToastHost
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
-import io.github.linuxkernel44.mixledger.ui.theme.ThemeMode
 
 private enum class Overlay { None, GlassSettings, Gallery }
 
@@ -33,8 +32,6 @@ fun AppRoot(
     vm: AppViewModel,
     glass: GlassSettings,
     onGlassChange: ((GlassSettings) -> GlassSettings) -> Unit,
-    themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit,
 ) {
     val screen by vm.screen.collectAsState()
     val form by vm.form.collectAsState()
@@ -66,11 +63,9 @@ fun AppRoot(
                 demo = s.demo,
                 repo = checkNotNull(vm.studio),
                 engine = vm.engine,
-                themeMode = themeMode,
                 actions = StudioActions(
                     onLogout = vm::logout,
                     onChangeServer = vm::changeServer,
-                    onThemeMode = onThemeMode,
                     onOpenGlassSettings = { overlay = Overlay.GlassSettings },
                     onOpenGallery = { overlay = Overlay.Gallery },
                     onPreviewClient = vm::previewClient,
@@ -98,7 +93,7 @@ fun AppRoot(
             Overlay.Gallery -> {
                 BackHandler { overlay = Overlay.None }
                 Box(Modifier.fillMaxSize()) {
-                    DesignGallery(themeMode, onThemeMode, onOpenGlassSettings = { overlay = Overlay.GlassSettings })
+                    DesignGallery(onOpenGlassSettings = { overlay = Overlay.GlassSettings })
                 }
             }
         }

@@ -53,11 +53,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val glass by glassStore.state.collectAsStateWithLifecycle()
-            val themeMode by ui.theme.collectAsStateWithLifecycle()
-            MixLedgerTheme(themeMode) {
-                val dark = LocalMixColors.current.isDark
-                LaunchedEffect(dark) {
-                    val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+            MixLedgerTheme {
+                // One light theme: dark clock and icons over the fern wallpaper.
+                LaunchedEffect(Unit) {
+                    val style = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
                 ProvideGlassSettings(glass) {
@@ -65,8 +64,6 @@ class MainActivity : ComponentActivity() {
                         vm = vm,
                         glass = glass,
                         onGlassChange = { f -> glassStore.update { f(this) } },
-                        themeMode = themeMode,
-                        onThemeMode = ui::setTheme,
                     )
                 }
             }

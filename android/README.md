@@ -1,6 +1,6 @@
 # MixLedger for Android
 
-Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose, with the same warm-paper design as the web app and a **Liquid Glass** interface on Android 13+ (a flat, web-faithful design on older versions).
+Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose, with a single light theme, **Fern** (a generated fern wallpaper, leaf-green actions, Figtree), and a **Liquid Glass** interface on Android 13+ (the same design with flat translucent panels on older versions).
 
 > **Status: under construction.** The design system, the Liquid Glass engine, its settings screen, the server setup, studio sign-in, the demo mode and the studio screens (dashboard, projects, songs, alerts, journal, search) the audio player, and the client and delivery modes are in place. The remaining screens are being built milestone by milestone. See the [changelog](../CHANGELOG.md).
 
@@ -10,7 +10,8 @@ Native Android client for [MixLedger](../README.md): Kotlin and Jetpack Compose,
 |---|---|
 | `app/` | The application (`io.github.linuxkernel44.mixledger`) |
 | `liquidglass/` | Vendored [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) with a render-resolution option (see [NOTICE.md](NOTICE.md)) |
-| `app/.../ui/theme` | Design tokens copied from the web CSS (light) plus a dark twin, fonts, type scale |
+| `app/.../ui/theme` | The Fern theme: one palette, fonts (Figtree, JetBrains Mono) and the type scale. There is no dark theme |
+| `tools/gen_fern.py` | Generates the wallpaper (`app/src/main/res/drawable-nodpi/fern_wallpaper.jpg`); needs numpy and Pillow |
 | `app/.../ui/glass` | The `glass()` modifier: real Liquid Glass when supported, flat panel otherwise |
 | `app/.../ui/components` | Buttons, chips, switch, slider, text field, cards, top and tab bars, dialogs, sheets, icons |
 | `app/.../ui/settings` | Liquid Glass settings (quality, resolution, refresh rate, roundness, droplet, blur, refraction...) |

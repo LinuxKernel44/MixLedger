@@ -17,11 +17,10 @@ Copyright Kyant0, Apache License 2.0: <https://github.com/Kyant0/Shapes>
 
 | Font | Use | License text |
 |---|---|---|
-| Inter | Interface text | `app/src/main/assets/licenses/OFL-Inter.txt` |
-| Instrument Serif | Headlines | `app/src/main/assets/licenses/OFL-InstrumentSerif.txt` |
+| Figtree | Interface text and headlines | `app/src/main/assets/licenses/OFL-Figtree.txt` |
 | JetBrains Mono | Timecodes, tokens | `app/src/main/assets/licenses/OFL-JetBrainsMono.txt` |
 
-The same three families are used by the web app.
+The web app uses its own fonts (Inter, Instrument Serif, JetBrains Mono).
 
 ## AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines
 

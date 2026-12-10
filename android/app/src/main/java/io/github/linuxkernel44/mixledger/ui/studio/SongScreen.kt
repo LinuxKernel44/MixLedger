@@ -158,7 +158,7 @@ private fun VersionCard(song: SongDetail, v: VersionDto) {
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (v.available) MxButton("Listen", { env.play(song.id, song.name, song.project.name, v.id) }, small = true, icon = MxIcons.Play, style = MxButtonStyle.Accent)
+            if (v.available) MxButton("Listen", { env.play(song.id, song.name, song.project.name, v.id) }, small = true, icon = MxIcons.Play)
             if (v.available) MxButton(
                 if (v.published) "Hide from clients" else "Send to client",
                 { env.run(success = if (v.published) "Hidden from clients." else "Sent to the client. The song is now in review.", block = { env.repo.publishVersion(v.id, !v.published) }) },

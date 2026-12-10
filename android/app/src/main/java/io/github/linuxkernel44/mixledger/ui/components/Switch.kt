@@ -45,9 +45,9 @@ fun MxSwitch(
     val thumb = 26.dp
     val inset = 3.dp
     val x by animateDpAsState((trackW - thumb - inset * 2) * progress + inset, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMedium), label = "thumb")
-    val trackColor = lerp(c.line2, c.ink, progress)
+    val trackColor = lerp(c.line2, c.primary, progress)
     val backdrop = rememberLayerBackdrop()
-    val thumbColor = if (c.isDark) Color(0xFFEDEBE4) else Color.White
+    val thumbColor = Color.White
     Box(
         modifier
             .size(trackW, trackH)

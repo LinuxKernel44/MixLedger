@@ -64,7 +64,7 @@ fun SetupScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Eyebrow("For mixing and mastering engineers")
                 MxText("Every mix.\nEvery note.", style = MixTheme.type.display)
-                MxText("One ledger.", style = MixTheme.type.display.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
+                MxText("One ledger.", style = MixTheme.type.display.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = MixTheme.colors.primary)
             }
             MxText(
                 "Connect the app to your MixLedger server. It stays private: the app talks only to the address you enter here.",

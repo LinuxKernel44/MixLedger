@@ -172,7 +172,7 @@ private fun Dock(engine: MixEngine, st: EngineState, positionMs: Long) {
                 MxButton("-10s", { engine.seekBy(-10_000) }, style = MxButtonStyle.Ghost, small = true, enabled = st.main != null)
                 MxIconButton(
                     if (st.playing) MxIcons.Pause else MxIcons.Play, if (st.playing) "Pause" else "Play", { engine.toggle() },
-                    Modifier.padding(horizontal = 20.dp), size = 64.dp, enabled = st.main != null && st.error == null,
+                    Modifier.padding(horizontal = 20.dp), size = 64.dp, enabled = st.main != null && st.error == null, primary = true,
                 )
                 MxButton("+10s", { engine.seekBy(10_000) }, style = MxButtonStyle.Ghost, small = true, enabled = st.main != null)
             }

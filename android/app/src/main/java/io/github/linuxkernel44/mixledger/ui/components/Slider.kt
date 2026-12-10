@@ -75,7 +75,7 @@ private fun SliderCore(
             Box(
                 Modifier.height(6.dp).offset { IntOffset(0, 0) }
                     .then(Modifier.size(width = with(LocalDensity.current) { (thumbPx / 2 + (widthPx - thumbPx) * f).toDp() }, height = 6.dp))
-                    .background(c.ink, CircleShape),
+                    .background(c.primary, CircleShape),
             )
             ticks.forEach { t ->
                 val tall = tallTick != null && kotlin.math.abs(t - tallTick) < 1e-4f
@@ -85,9 +85,9 @@ private fun SliderCore(
         }
         ProvideBackdrop(backdrop) {
             val thumbModifier = if (env.active) {
-                Modifier.glass(CircleShape, GlassRole.Control, tint = Color.White.copy(alpha = if (c.isDark) 0.55f else 0.78f)).border(0.75.dp, c.line2, CircleShape)
+                Modifier.glass(CircleShape, GlassRole.Control, tint = Color.White.copy(alpha = 0.78f)).border(0.75.dp, c.line2, CircleShape)
             } else {
-                Modifier.shadow(3.dp, CircleShape, clip = false).background(if (c.isDark) Color(0xFFEDEBE4) else Color.White, CircleShape).border(0.5.dp, c.line2, CircleShape)
+                Modifier.shadow(3.dp, CircleShape, clip = false).background(Color.White, CircleShape).border(0.5.dp, c.line2, CircleShape)
             }
             Box(Modifier.offset { IntOffset(((widthPx - thumbPx) * f).roundToInt(), 0) }.size(thumb).then(thumbModifier))
         }

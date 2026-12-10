@@ -44,17 +44,14 @@ import io.github.linuxkernel44.mixledger.ui.components.PillTone
 import io.github.linuxkernel44.mixledger.ui.components.StatusPill
 import io.github.linuxkernel44.mixledger.ui.components.TabItem
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
-import io.github.linuxkernel44.mixledger.ui.theme.ThemeMode
 
 /**
  * Every component of the design system in one scrolling screen. It doubles as the visual test bed
- * for the Liquid Glass engine: flip the theme or open the glass settings and watch everything react.
+ * for the Liquid Glass engine: open the glass settings and watch everything react.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DesignGallery(
-    themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit,
     onOpenGlassSettings: () -> Unit,
 ) {
     val c = MixTheme.colors
@@ -73,9 +70,6 @@ fun DesignGallery(
                 title = "Design gallery",
                 subtitle = "MixLedger for Android",
                 actions = {
-                    MxIconButton(MxIcons.Moon, "Toggle dark theme", {
-                        onThemeMode(if (c.isDark) ThemeMode.Light else ThemeMode.Dark)
-                    }, filled = false)
                     MxIconButton(MxIcons.Sparkle, "Liquid Glass settings", onOpenGlassSettings, filled = false)
                 },
             )

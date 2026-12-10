@@ -50,6 +50,9 @@ enum class GlassRole {
 
     /** Big surfaces: sheets, dialogs, menus. */
     Surface,
+
+    /** Cards and list groups that sit on the wallpaper: nearly clear, a light blur, a bright rim, no refraction. */
+    Card,
 }
 
 /** Ambient glass state: the user's settings plus the backdrop that glass surfaces below this point should sample. */
@@ -131,10 +134,11 @@ fun Modifier.glass(
         GlassRole.Chrome -> 0.46f
         GlassRole.Control -> 0.30f
         GlassRole.Surface -> 0.62f
+        GlassRole.Card -> 0.20f
     }
-    val alpha = (base + s.surfaceAlpha * 0.6f).coerceAtMost(0.92f) * (1f - 0.45f * d)
-    val panel = c.panel
-    val isDark = c.isDark
+    val isCard = role == GlassRole.Card
+    val alpha = (base + s.surfaceAlpha * (if (isCard) 0.5f else 0.6f)).coerceAtMost(0.92f) * (1f - 0.45f * d)
+    val panel = Color.White
     return drawBackdrop(
         backdrop = env.backdrop!!,
         shape = { shape },
@@ -142,9 +146,9 @@ fun Modifier.glass(
             // Quality ladder: Minimum = blur only; Low adds the colour boost and refraction; Current is the reference look;
             // High adds the depth effect and an inner shadow; Maximum adds chromatic dispersion and a softer blur.
             if (q >= 1) vibrancy()
-            val blurK = (if (q >= 4) 1.25f else 1f) * (1f - 0.7f * d) * blurScale
+            val blurK = (if (q >= 4) 1.25f else 1f) * (1f - 0.7f * d) * blurScale * (if (isCard) 0.5f else 1f)
             if (s.blur * blurK > 0f) blur((s.blur * blurK).dp.toPx())
-            if (q >= 1) {
+            if (q >= 1 && !isCard) {
                 // The lens ring is capped to a third of the shorter side, otherwise the ends of wide capsules smear.
                 val maxH = minOf(size.width, size.height) * 0.30f
                 val h = minOf((s.refractionHeight * (1f + 0.8f * d) * lensScale).dp.toPx(), maxH)
@@ -158,12 +162,12 @@ fun Modifier.glass(
         },
         highlight = if (edges && q >= 1) ({ if (d > 0f) Highlight(width = (0.5f + 1.5f * d).dp, alpha = 1f) else Highlight.Default }) else null,
         shadow = if (edges && q >= 2) ({
-            val shade = if (isDark) 0.34f else (if (small) 0.17f else 0.10f)
+            val shade = if (small) 0.17f else 0.10f
             if (d > 0f) Shadow(radius = (24f + 10f * d).dp, color = Color.Black.copy(alpha = shade + 0.08f * d)) else Shadow(color = Color.Black.copy(alpha = shade))
         }) else null,
         innerShadow = if (small && (q >= 3 || d > 0f)) ({
             val radius = (10f + 8f * d).dp
-            InnerShadow(radius = radius, offset = DpOffset(0.dp, radius), color = Color.Black.copy(alpha = (if (isDark) 0.18f else 0.07f) + 0.08f * d))
+            InnerShadow(radius = radius, offset = DpOffset(0.dp, radius), color = Color.Black.copy(alpha = 0.07f + 0.08f * d))
         }) else null,
         layerBlock = layerBlock,
         onDrawSurface = {
@@ -183,14 +187,14 @@ private fun Modifier.flatFallback(
 ): Modifier {
     val c = MixTheme.colors
     val fill = when (role) {
-        GlassRole.Chrome -> c.panel
+        GlassRole.Chrome, GlassRole.Surface -> c.panelSolid
         GlassRole.Control -> c.panel
-        GlassRole.Surface -> c.panel
+        GlassRole.Card -> Color.White.copy(alpha = 0.62f)
     }
     var m: Modifier = this
     if (layerBlock != null) m = m.graphicsLayer(layerBlock)
     if (edges && role != GlassRole.Control) m = m.shadow(if (role == GlassRole.Chrome) 6.dp else 10.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
     m = m.background(fill, shape)
     if (tint != Color.Unspecified) m = m.background(tint, shape)
-    return m.border(1.dp, c.line2, shape)
+    return m.border(1.dp, if (role == GlassRole.Card) Color.White.copy(alpha = 0.85f) else c.line, shape)
 }

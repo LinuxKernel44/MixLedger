@@ -284,9 +284,9 @@ fun StatusBar(counts: Map<SongStatus, Int>, modifier: Modifier = Modifier) {
             if (n == 0) continue
             val color = when (s) {
                 SongStatus.Approved -> c.good
-                SongStatus.InReview -> c.ink
+                SongStatus.InReview -> c.warn
                 SongStatus.Revision -> c.accent
-                SongStatus.Mixing -> c.muted
+                SongStatus.Mixing -> androidx.compose.ui.graphics.Color(0xFF7FB35A)
                 SongStatus.ToMix -> c.rest
             }
             Box(Modifier.weight(n.toFloat()).height(8.dp).background(color))
@@ -338,10 +338,10 @@ fun CheckRow(title: String, sub: String?, checked: Boolean, onToggle: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(22.dp).background(if (checked) c.ink else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
-                    .border(1.5.dp, if (checked) c.ink else c.line2, RoundedCornerShape(6.dp)),
+                Modifier.size(22.dp).background(if (checked) c.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
+                    .border(1.5.dp, if (checked) c.primary else c.line2, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center,
-            ) { if (checked) MxIcon(MxIcons.Check, tint = c.onInk, size = 14.dp, strokeWidth = 2.4f) }
+            ) { if (checked) MxIcon(MxIcons.Check, tint = c.onPrimary, size = 14.dp, strokeWidth = 2.4f) }
             Column(Modifier.weight(1f)) {
                 MxText(title, style = MixTheme.type.bodyStrong)
                 if (sub != null) MxText(sub, style = MixTheme.type.meta, color = c.muted)

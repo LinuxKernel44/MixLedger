@@ -59,7 +59,6 @@ import io.github.linuxkernel44.mixledger.ui.components.MxText
 import io.github.linuxkernel44.mixledger.ui.components.TabItem
 import io.github.linuxkernel44.mixledger.ui.glass.glassPanel
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
-import io.github.linuxkernel44.mixledger.ui.theme.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -67,7 +66,6 @@ import kotlinx.coroutines.launch
 data class StudioActions(
     val onLogout: () -> Unit,
     val onChangeServer: () -> Unit,
-    val onThemeMode: (ThemeMode) -> Unit,
     val onOpenGlassSettings: () -> Unit,
     val onOpenGallery: () -> Unit,
     val onPreviewClient: () -> Unit = {},
@@ -91,7 +89,6 @@ fun StudioShell(
     demo: Boolean,
     repo: StudioRepository,
     engine: MixEngine,
-    themeMode: ThemeMode,
     actions: StudioActions,
 ) {
     val scope = rememberCoroutineScope()
@@ -189,7 +186,7 @@ fun StudioShell(
                         0 -> DashboardScreen(pad, username)
                         1 -> ProjectsScreen(pad)
                         2 -> AlertsScreen(pad)
-                        else -> MoreTab(pad, username, host, demo, themeMode, actions)
+                        else -> MoreTab(pad, username, host, demo, actions)
                     }
                 }
             }
@@ -218,7 +215,6 @@ private fun MoreTab(
     username: String,
     host: String?,
     demo: Boolean,
-    themeMode: ThemeMode,
     actions: StudioActions,
 ) {
     val env = LocalStudio.current
@@ -246,9 +242,6 @@ private fun MoreTab(
         }
         MxCard {
             Eyebrow("Appearance")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEach { m -> MxChip(m.name, themeMode == m, { actions.onThemeMode(m) }) }
-            }
             MxButton("Liquid Glass settings", actions.onOpenGlassSettings, style = MxButtonStyle.Ghost, icon = MxIcons.Sparkle, fullWidth = true)
         }
         MxCard {

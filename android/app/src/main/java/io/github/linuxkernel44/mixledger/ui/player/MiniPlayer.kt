@@ -46,7 +46,7 @@ fun MiniPlayer(engine: MixEngine, onOpen: () -> Unit, modifier: Modifier = Modif
                 MxIconButton(
                     if (st.playing) MxIcons.Pause else MxIcons.Play,
                     if (st.playing) "Pause" else "Play",
-                    { engine.toggle() }, size = 44.dp, enabled = st.error == null,
+                    { engine.toggle() }, size = 44.dp, enabled = st.error == null, primary = true,
                 )
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                     MxText(track.songName, style = MixTheme.type.bodyStrong, maxLines = 1)
@@ -60,7 +60,7 @@ fun MiniPlayer(engine: MixEngine, onOpen: () -> Unit, modifier: Modifier = Modif
             Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).padding(horizontal = 18.dp)) {
                 drawRect(c.line2, Offset.Zero, Size(size.width, size.height))
                 val total = max(st.durationMs, 1L)
-                drawRect(c.accent, Offset.Zero, Size(size.width * (pos.longValue.toFloat() / total).coerceIn(0f, 1f), size.height))
+                drawRect(c.primary, Offset.Zero, Size(size.width * (pos.longValue.toFloat() / total).coerceIn(0f, 1f), size.height))
             }
         }
     }

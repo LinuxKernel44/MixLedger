@@ -26,7 +26,7 @@ import io.github.linuxkernel44.mixledger.ui.glass.glass
 import io.github.linuxkernel44.mixledger.ui.glass.glassCapsule
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
 
-/** Visual weight of a button. Primary is the web's solid ink pill; Ghost is its outlined twin. */
+/** Visual weight of a button. Primary is the solid leaf-green pill; Ghost is a clear glass pill. */
 enum class MxButtonStyle { Primary, Ghost, Accent, Good }
 
 @Composable
@@ -45,13 +45,13 @@ fun MxButton(
     val press = rememberPress(enabled)
     val shape = glassCapsule(small = true)
     val fill = when (style) {
-        MxButtonStyle.Primary -> c.ink
+        MxButtonStyle.Primary -> c.primary
         MxButtonStyle.Ghost -> Color.Transparent
         MxButtonStyle.Accent -> c.accent
         MxButtonStyle.Good -> c.good
     }
     val content = when (style) {
-        MxButtonStyle.Primary -> c.onInk
+        MxButtonStyle.Primary -> c.onPrimary
         MxButtonStyle.Ghost -> c.ink
         MxButtonStyle.Accent, MxButtonStyle.Good -> c.onAccent
     }
@@ -62,7 +62,7 @@ fun MxButton(
     } else {
         Modifier
             .graphicsLayer { scaleX = press.scale.value; scaleY = press.scale.value }
-            .let { if (style == MxButtonStyle.Ghost) it.border(1.dp, c.ink, shape) else it.background(fill, shape) }
+            .let { if (style == MxButtonStyle.Ghost) it.background(c.panel, shape).border(1.dp, c.line2, shape) else it.background(fill, shape) }
     }
     Box(
         modifier
@@ -92,11 +92,15 @@ fun MxIconButton(
     enabled: Boolean = true,
     tint: Color = MixTheme.colors.ink,
     filled: Boolean = true,
+    /** A solid leaf-green button (play and pause). */
+    primary: Boolean = false,
 ) {
     val c = MixTheme.colors
     val env = LocalGlass.current
     val press = rememberPress(enabled)
     val surface = when {
+        primary && env.active -> Modifier.glass(CircleShape, GlassRole.Control, tint = c.primary.copy(alpha = 0.92f)) { scaleX = press.scale.value; scaleY = press.scale.value }
+        primary -> Modifier.graphicsLayer { scaleX = press.scale.value; scaleY = press.scale.value }.background(c.primary, CircleShape)
         !filled -> Modifier.graphicsLayer { scaleX = press.scale.value; scaleY = press.scale.value }
         env.active -> Modifier.glass(CircleShape, GlassRole.Control) { scaleX = press.scale.value; scaleY = press.scale.value }
         else -> Modifier
@@ -112,5 +116,5 @@ fun MxIconButton(
             .semantics { this.contentDescription = contentDescription }
             .size(size),
         contentAlignment = Alignment.Center,
-    ) { MxIcon(icon, tint = tint, size = size * 0.5f) }
+    ) { MxIcon(icon, tint = if (primary) c.onPrimary else tint, size = size * 0.5f) }
 }

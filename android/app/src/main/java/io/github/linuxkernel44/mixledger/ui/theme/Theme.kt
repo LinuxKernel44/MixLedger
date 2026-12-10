@@ -1,16 +1,12 @@
 package io.github.linuxkernel44.mixledger.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 
-/** How the app picks its palette. */
-enum class ThemeMode { System, Light, Dark }
-
-val LocalMixColors = staticCompositionLocalOf { LightColors }
+val LocalMixColors = staticCompositionLocalOf { FernColors }
 val LocalMixType = staticCompositionLocalOf { MixTypography() }
 
 /** Shorthand accessors: `MixTheme.colors.ink`, `MixTheme.type.body`. */
@@ -19,23 +15,19 @@ object MixTheme {
     val type: MixTypography @Composable @ReadOnlyComposable get() = LocalMixType.current
 }
 
-/** Radii and sizes shared by every component (values from the web CSS: cards 16, fields 10, pills fully round). */
+/** Radii and sizes shared by every component. Cards are 18 dp, fields 12, pills fully round. */
 object MixDims {
-    val cardRadius = 16.dp
-    val fieldRadius = 10.dp
+    val cardRadius = 18.dp
+    val fieldRadius = 12.dp
     val minTouch = 44.dp
     val screenPad = 20.dp
 }
 
+/** The app has a single theme (Fern): no light/dark switch, whatever the system setting is. */
 @Composable
-fun MixLedgerTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        ThemeMode.System -> isSystemInDarkTheme()
-        ThemeMode.Light -> false
-        ThemeMode.Dark -> true
-    }
+fun MixLedgerTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalMixColors provides (if (dark) DarkColors else LightColors),
+        LocalMixColors provides FernColors,
         LocalMixType provides MixTypography(),
         content = content,
     )

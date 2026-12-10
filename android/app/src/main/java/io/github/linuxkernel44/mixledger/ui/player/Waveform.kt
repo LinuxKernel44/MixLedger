@@ -93,13 +93,13 @@ fun WaveformView(
                 for (j in lo until min(hi, peaks.size)) p = max(p, peaks[j])
                 val amp = max(1.5.dp.toPx(), p * h * 0.4f)
                 drawRoundRect(
-                    if ((i + 0.5f) / n <= progress) c.ink else c.rest,
+                    if ((i + 0.5f) / n <= progress) c.primary else c.ink.copy(alpha = 0.30f),
                     Offset(i * pitch, mid - amp), Size(barW, amp * 2), CornerRadius(1.dp.toPx()),
                 )
             }
         } else {
-            drawRect(c.rest, Offset(0f, mid - 1.dp.toPx()), Size(w, 2.dp.toPx()))
-            drawRect(c.ink, Offset(0f, mid - 1.dp.toPx()), Size(w * progress, 2.dp.toPx()))
+            drawRect(c.ink.copy(alpha = 0.30f), Offset(0f, mid - 1.dp.toPx()), Size(w, 2.dp.toPx()))
+            drawRect(c.primary, Offset(0f, mid - 1.dp.toPx()), Size(w * progress, 2.dp.toPx()))
         }
         if (durationMs > 0) {
             for (m in markersSeconds) {

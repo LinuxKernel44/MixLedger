@@ -4,77 +4,64 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Design tokens, copied from the web app's `:root` variables (backend/app/static/assets/app.css) so both clients
- * look the same. The dark palette is the Android-only twin: same warm hue, same vermilion accent, lifted for contrast.
+ * The Fern theme: the app's one and only palette. A light theme in the spirit of the web's warm paper, but green and
+ * lit from above, drawn over a fern wallpaper. Surfaces are translucent whites so the wallpaper shows through; the
+ * brick red of the logo stays as the colour of attention (unread, recording, alerts).
  */
 @Immutable
 data class MixColors(
-    val isDark: Boolean,
+    /** Plain colour behind the wallpaper (shown for a frame while it loads). */
     val bg: Color,
+    /** Translucent white surface for cards, fields and flat controls. */
     val panel: Color,
     val panel2: Color,
+    /** Opaque cream for chrome that content scrolls under when glass is off (tab bar, sheets). */
+    val panelSolid: Color,
+    /** Hairline between rows. */
     val line: Color,
+    /** Border of fields and outlined controls. */
     val line2: Color,
     val ink: Color,
     val body: Color,
     val muted: Color,
+    /** Brick red: things that need attention. */
     val accent: Color,
     val accentBg: Color,
     val accentInk: Color,
+    /** Leaf green: primary actions, selected states, progress. */
+    val primary: Color,
     val good: Color,
     val goodBg: Color,
     val goodInk: Color,
     val warn: Color,
     val soft: Color,
     val rest: Color,
-    /** Text/icon color on top of [ink]-filled surfaces (primary buttons, selected chips). */
-    val onInk: Color,
+    /** Text/icon color on top of [primary]-filled surfaces. */
+    val onPrimary: Color,
     /** Text/icon color on top of [accent]-filled surfaces. */
     val onAccent: Color,
 )
 
-val LightColors = MixColors(
-    isDark = false,
-    bg = Color(0xFFF5F4EF),
-    panel = Color(0xFFFFFFFF),
-    panel2 = Color(0xFFFBFAF6),
-    line = Color(0xFFE3E0D6),
-    line2 = Color(0xFFD9D5C8),
-    ink = Color(0xFF14130F),
-    body = Color(0xFF4A473F),
-    muted = Color(0xFF6B685F),
+val FernColors = MixColors(
+    bg = Color(0xFFF4F3CD),
+    panel = Color(0x9EFFFFFF),
+    panel2 = Color(0x70FFFFFF),
+    panelSolid = Color(0xFFF7F8E6),
+    line = Color(0x2614301A),
+    line2 = Color(0x5214301A),
+    ink = Color(0xFF14301A),
+    body = Color(0xFF2D4B2F),
+    muted = Color(0xFF3F5929),
     accent = Color(0xFFB5340F),
     accentBg = Color(0xFFFBE3DC),
     accentInk = Color(0xFF7A220A),
-    good = Color(0xFF2E7D3A),
-    goodBg = Color(0xFFDCEFD9),
-    goodInk = Color(0xFF1F5A2B),
-    warn = Color(0xFFE0A92B),
-    soft = Color(0xFFEEEBE1),
-    rest = Color(0xFFCFCABB),
-    onInk = Color(0xFFFFFFFF),
-    onAccent = Color(0xFFFFFFFF),
-)
-
-val DarkColors = MixColors(
-    isDark = true,
-    bg = Color(0xFF12110E),
-    panel = Color(0xFF1C1B17),
-    panel2 = Color(0xFF181713),
-    line = Color(0xFF2E2C26),
-    line2 = Color(0xFF3A3830),
-    ink = Color(0xFFF3F1EA),
-    body = Color(0xFFCAC6BA),
-    muted = Color(0xFF9A978B),
-    accent = Color(0xFFE0562F),
-    accentBg = Color(0xFF3A1B11),
-    accentInk = Color(0xFFFFB9A3),
-    good = Color(0xFF6CC27A),
-    goodBg = Color(0xFF1C2E1F),
-    goodInk = Color(0xFFA9E3B2),
-    warn = Color(0xFFE0A92B),
-    soft = Color(0xFF24231E),
-    rest = Color(0xFF4A473F),
-    onInk = Color(0xFF14130F),
+    primary = Color(0xFF2F7A2C),
+    good = Color(0xFF2F7A2C),
+    goodBg = Color(0xFFDDEFC9),
+    goodInk = Color(0xFF1D4F1C),
+    warn = Color(0xFFD9A21F),
+    soft = Color(0x66FFFFFF),
+    rest = Color(0xFF9FB47A),
+    onPrimary = Color(0xFFFFFFFF),
     onAccent = Color(0xFFFFFFFF),
 )

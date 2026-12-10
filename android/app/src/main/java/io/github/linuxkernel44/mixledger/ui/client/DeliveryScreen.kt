@@ -125,7 +125,7 @@ fun DeliveryShell(host: String?, repo: DeliveryRepository, privacyUrl: String?, 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Eyebrow(d.project, Modifier.padding(bottom = 6.dp))
                         MxText("Hi ${d.label},", style = MixTheme.type.display)
-                        MxText("your files are ready.", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic))
+                        MxText("your files are ready.", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic), color = MixTheme.colors.primary)
                     }
                     MxText(
                         d.message.ifBlank { "Everything below is final. Download what you need and keep a copy somewhere safe." },
@@ -164,7 +164,7 @@ fun LinkEndedScreen(message: String, onBack: () -> Unit) {
         Page(WindowInsets.safeDrawing.asPaddingValues()) {
             Eyebrow("Private link")
             MxText("This link", style = MixTheme.type.display)
-            MxText("is not valid.", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic))
+            MxText("is not valid.", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic), color = MixTheme.colors.primary)
             MxText(message, color = MixTheme.colors.body)
             MxButton("Back", onBack, fullWidth = true)
         }

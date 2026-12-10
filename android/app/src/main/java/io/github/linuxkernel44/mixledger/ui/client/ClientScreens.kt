@@ -57,7 +57,7 @@ fun ClientHome(pad: PaddingValues, env: ClientEnv, onFooter: @Composable () -> U
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Eyebrow(env.repo.project, Modifier.padding(bottom = 6.dp))
             MxText("Hi ${name.orEmpty()},", style = MixTheme.type.display)
-            MxText("your mixes are here.", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic))
+            MxText("your mixes are here.", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic), color = MixTheme.colors.primary)
             MxText(
                 "Listen, leave a comment at the exact second that matters, and tell your engineer when a mix is right.",
                 color = MixTheme.colors.body,
@@ -188,7 +188,7 @@ fun WelcomeContent(pad: PaddingValues, project: String, busy: Boolean, error: St
     Page(pad) {
         Eyebrow(project)
         MxText("Welcome.", style = MixTheme.type.display)
-        MxText("What should we call you?", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic))
+        MxText("What should we call you?", style = MixTheme.type.display.copy(fontStyle = FontStyle.Italic), color = MixTheme.colors.primary)
         MxText(
             "Your engineer invited you to listen to your mixes and say what you think. Your name labels your comments.",
             color = MixTheme.colors.body,

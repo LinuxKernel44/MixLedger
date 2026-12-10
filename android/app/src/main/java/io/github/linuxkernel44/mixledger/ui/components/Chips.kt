@@ -27,7 +27,7 @@ import io.github.linuxkernel44.mixledger.ui.glass.glass
 import io.github.linuxkernel44.mixledger.ui.glass.glassCapsule
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
 
-/** The web's `.seg button`: outlined pill, solid ink when selected. */
+/** A segmented-control pill: clear glass, solid leaf green when selected. */
 @Composable
 fun MxChip(
     text: String,
@@ -40,16 +40,16 @@ fun MxChip(
     val env = LocalGlass.current
     val press = rememberPress()
     val shape = glassCapsule(small = true)
-    val textColor = if (selected) c.onInk else c.ink
+    val textColor = if (selected) c.onPrimary else c.ink
     val surface = if (env.active) {
-        Modifier.glass(shape, GlassRole.Control, tint = if (selected) c.ink.copy(alpha = 0.92f) else Color.Unspecified) {
+        Modifier.glass(shape, GlassRole.Control, tint = if (selected) c.primary.copy(alpha = 0.92f) else Color.Unspecified) {
             scaleX = press.scale.value; scaleY = press.scale.value
         }
     } else {
         Modifier
             .graphicsLayer { scaleX = press.scale.value; scaleY = press.scale.value }
-            .background(if (selected) c.ink else Color.Transparent, shape)
-            .border(1.dp, if (selected) c.ink else c.line2, shape)
+            .background(if (selected) c.primary else c.panel, shape)
+            .border(1.dp, if (selected) c.primary else c.line2, shape)
     }
     Row(
         modifier
@@ -79,8 +79,8 @@ fun StatusPill(label: String, tone: PillTone, modifier: Modifier = Modifier) {
     when (tone) {
         PillTone.Neutral -> { bg = c.soft; fg = c.body; dot = c.muted }
         PillTone.ToMix -> { bg = c.soft; fg = c.body; dot = c.rest }
-        PillTone.Mixing -> { bg = c.soft; fg = c.body; dot = c.ink }
-        PillTone.InReview -> { bg = c.line; fg = c.ink; dot = c.ink }
+        PillTone.Mixing -> { bg = c.soft; fg = c.body; dot = c.primary }
+        PillTone.InReview -> { bg = Color(0xFFF6E7B8); fg = c.ink; dot = c.warn }
         PillTone.Revision -> { bg = c.accentBg; fg = c.accentInk; dot = c.accent }
         PillTone.Approved -> { bg = c.goodBg; fg = c.goodInk; dot = c.good }
     }

@@ -38,7 +38,7 @@ import io.github.linuxkernel44.mixledger.ui.glass.glassCapsule
 import io.github.linuxkernel44.mixledger.ui.glass.glassPanel
 import io.github.linuxkernel44.mixledger.ui.theme.MixTheme
 
-/** Floating glass top bar: optional back button, serif title (like the web's page headers), trailing actions. */
+/** Floating glass top bar: optional back button, bold title, trailing actions. */
 @Composable
 fun GlassTopBar(
     title: String,
@@ -91,20 +91,20 @@ fun GlassTabBar(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Box {
-                            MxIcon(item.icon, tint = if (selected) c.ink else c.muted, size = 23.dp, strokeWidth = if (selected) 2f else 1.7f)
+                            MxIcon(item.icon, tint = if (selected) c.primary else c.muted, size = 23.dp, strokeWidth = if (selected) 2f else 1.7f)
                             if (item.badge > 0) CountBadge(item.badge, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp))
                         }
-                        MxText(item.label, style = MixTheme.type.tab, color = if (selected) c.ink else c.muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                        MxText(item.label, style = MixTheme.type.tab, color = if (selected) c.primary else c.muted, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
             }
             ProvideBackdrop(tabsBackdrop) {
                 val shape = glassCapsule(small = true)
                 val lens = if (LocalGlass.current.active) {
-                    Modifier.glass(shape, GlassRole.Control, tint = c.ink.copy(alpha = 0.07f), blurScale = 0f, lensScale = 0.3f)
+                    Modifier.glass(shape, GlassRole.Control, tint = c.primary.copy(alpha = 0.12f), blurScale = 0f, lensScale = 0.3f)
                 } else {
                     // Flat design: a quiet tinted pill, drawn behind nothing opaque so the icon stays visible.
-                    Modifier.background(c.ink.copy(alpha = 0.08f), shape)
+                    Modifier.background(c.primary.copy(alpha = 0.12f), shape)
                 }
                 Box(Modifier.offset(x = indicatorX).size(itemWidth, 54.dp).then(lens))
             }
