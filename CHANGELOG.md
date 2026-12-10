@@ -5,6 +5,16 @@ repository is released.
 
 ## Unreleased
 
+### Android app 1.2.0 and the link API
+- **Client links, fully managed from the app.** A new **Client links** screen (More → Studio) lists every link of every
+  project with filters (all, active, not opened yet, off or expired) and creates links for any project. Each link can be
+  **copied** (even when it is off), **shared** through Android's share sheet with a ready message, **renamed**, given a
+  **new expiry or none**, **turned off and back on** (the same URL works again), or deleted. The same actions are in each
+  project, where the Client links section now sits right under the songs, with a shortcut to the full list.
+- Server: `GET /api/links` (all links with their project), `PATCH /api/links/{id}` (name and/or expiry; a new expiry
+  revives an expired link) and `POST /api/links/{id}/restore` (turns a link back on; refused with 409 while it is expired).
+  Both changes are audited.
+
 ### Android app 1.1.1
 - **Settings → Links** now explains the link situation instead of only pointing at Android: the domain built into the
   app, your server's domain, and what Android actually says (verified, approved by hand, not used, or link opening off),

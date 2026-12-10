@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -27,30 +29,44 @@ def _project_or_404(conn, project_id: int):
 # ---- links -----------------------------------------------------------------------------------------------------
 
 
+_LINK_SELECT = """SELECT l.*, p.name AS project_name, p.archived_at AS project_archived_at,
+                         (SELECT COUNT(*) FROM visitor v WHERE v.link_id = l.id) AS visitors
+                  FROM client_link l JOIN project p ON p.id = l.project_id"""
+
+
+def _link_dict(r, settings: Settings, now: str) -> dict:
+    return {
+        "id": r["id"],
+        "project_id": r["project_id"],
+        "project": r["project_name"],
+        "project_archived": r["project_archived_at"] is not None,
+        "label": r["label"],
+        "url": client_mod.link_url(settings, r["token_enc"]),
+        "created_at": r["created_at"],
+        "expires_at": r["expires_at"],
+        "revoked": r["revoked_at"] is not None,
+        "expired": r["expires_at"] is not None and r["expires_at"] <= now,
+        "last_used_at": r["last_used_at"],
+        "visitors": r["visitors"],
+    }
+
+
 @project_links.get("/{project_id}/links")
 def list_links(project_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
     with db.open_db(settings.db_path) as conn:
         _project_or_404(conn, project_id)
-        rows = conn.execute(
-            """SELECT l.*, (SELECT COUNT(*) FROM visitor v WHERE v.link_id = l.id) AS visitors
-               FROM client_link l WHERE project_id = ? ORDER BY created_at DESC""",
-            (project_id,),
-        ).fetchall()
+        rows = conn.execute(f"{_LINK_SELECT} WHERE l.project_id = ? ORDER BY l.created_at DESC, l.id DESC", (project_id,)).fetchall()  # nosec B608: constant SQL, bound parameters
         now = now_iso()
-        return [
-            {
-                "id": r["id"],
-                "label": r["label"],
-                "url": client_mod.link_url(settings, r["token_enc"]),
-                "created_at": r["created_at"],
-                "expires_at": r["expires_at"],
-                "revoked": r["revoked_at"] is not None,
-                "expired": r["expires_at"] is not None and r["expires_at"] <= now,
-                "last_used_at": r["last_used_at"],
-                "visitors": r["visitors"],
-            }
-            for r in rows
-        ]
+        return [_link_dict(r, settings, now) for r in rows]
+
+
+@links_router.get("")
+def list_all_links(admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    """Every client link of every project, newest first (the app's "Links" screen)."""
+    with db.open_db(settings.db_path) as conn:
+        rows = conn.execute(f"{_LINK_SELECT} ORDER BY l.created_at DESC, l.id DESC").fetchall()  # nosec B608: constant SQL
+        now = now_iso()
+        return [_link_dict(r, settings, now) for r in rows]
 
 
 class NewLink(BaseModel):
@@ -66,6 +82,51 @@ def create_link(
         _project_or_404(conn, project_id)
         link_id, token = client_mod.create_link(conn, settings, project_id, body.label.strip(), body.expires_days)
     return {"id": link_id, "url": f"{settings.base_url}/p/{token}"}
+
+
+class UpdateLink(BaseModel):
+    label: str | None = Field(None, min_length=1, max_length=80)
+    expires_days: int | None = Field(None, ge=1, le=365)  # counted from now
+    never_expires: bool = False
+
+
+@links_router.patch("/{link_id}")
+def update_link(link_id: int, body: UpdateLink, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    """Renames a link and/or moves its expiry. A new expiry brings an expired link back to life; it does not turn on a link
+    that was turned off (see /restore)."""
+    if body.never_expires and body.expires_days is not None:
+        raise HTTPException(422, "Choose an expiry or never, not both.")
+    with db.open_db(settings.db_path) as conn:
+        if not conn.execute("SELECT 1 FROM client_link WHERE id = ?", (link_id,)).fetchone():
+            raise HTTPException(404, "Link not found.")
+        if body.label is not None and not body.label.strip():
+            raise HTTPException(422, "The name cannot be empty.")
+        conn.execute("BEGIN")
+        if body.label is not None:
+            conn.execute("UPDATE client_link SET label = ? WHERE id = ?", (body.label.strip(), link_id))
+        if body.never_expires:
+            conn.execute("UPDATE client_link SET expires_at = NULL WHERE id = ?", (link_id,))
+        elif body.expires_days is not None:
+            conn.execute("UPDATE client_link SET expires_at = ? WHERE id = ?", (now_iso(timedelta(days=body.expires_days)), link_id))
+        conn.execute("INSERT INTO audit_log(actor, action, detail) VALUES ('admin','link.updated',?)", (str(link_id),))
+        conn.execute("COMMIT")
+        row = conn.execute(f"{_LINK_SELECT} WHERE l.id = ?", (link_id,)).fetchone()  # nosec B608: constant SQL
+        return _link_dict(row, settings, now_iso())
+
+
+@links_router.post("/{link_id}/restore")
+def restore_link(link_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    """Turns a link back on. The same URL works again; visitors open it afresh (their sessions were closed when it was turned off)."""
+    with db.open_db(settings.db_path) as conn:
+        row = conn.execute("SELECT revoked_at, expires_at FROM client_link WHERE id = ?", (link_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Link not found.")
+        if row["expires_at"] is not None and row["expires_at"] <= now_iso():
+            raise HTTPException(409, "This link has expired. Give it a new expiry first.")
+        if row["revoked_at"] is not None:
+            conn.execute("UPDATE client_link SET revoked_at = NULL WHERE id = ?", (link_id,))
+            conn.execute("INSERT INTO audit_log(actor, action, detail) VALUES ('admin','link.restored',?)", (str(link_id),))
+    return {"ok": True}
 
 
 @links_router.post("/{link_id}/revoke")

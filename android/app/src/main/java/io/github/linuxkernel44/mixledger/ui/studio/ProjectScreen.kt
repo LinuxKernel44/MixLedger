@@ -78,8 +78,8 @@ private fun ProjectBody(p: ProjectDetail) {
         }
     }
 
-    DeliverySection(p.id)
     LinksSection(p.id)
+    DeliverySection(p.id)
     VisitorsSection(p.id)
 
     Section("Project notes") {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +64,21 @@ class DemoStudioRepositoryTest {
         assertTrue(repo.archivedProjects().first { it.id == 2L }.hold)
         repo.archiveProject(2, false)
         assertTrue(repo.projects().any { it.id == 2L })
+    }
+
+    @Test fun `links can be listed across projects, renamed, extended, turned off and back on`() = runBlocking {
+        val all = repo.allLinks()
+        assertTrue(all.map { it.projectId }.toSet().size > 1)
+        val nora = all.first { it.label == "Nora" }
+        repo.revokeLink(nora.id)
+        repo.restoreLink(nora.id)
+        assertTrue(repo.links(nora.projectId).first { it.id == nora.id }.active)
+        val renamed = repo.updateLink(nora.id, "  Nora M.  ", 90, neverExpires = false)
+        assertEquals("Nora M.", renamed.label)
+        assertNotNull(renamed.expiresAt)
+        assertNull(repo.updateLink(nora.id, null, null, neverExpires = true).expiresAt)
+        assertEquals(nora.url, repo.links(nora.projectId).first { it.id == nora.id }.url)
+        assertTrue(runCatching { repo.updateLink(nora.id, "   ", null, false) }.isFailure)
     }
 
     @Test fun `links and deliveries can be created and turned off, and only manual songs are deletable`() = runBlocking {

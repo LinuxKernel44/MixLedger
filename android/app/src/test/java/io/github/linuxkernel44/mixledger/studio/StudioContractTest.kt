@@ -113,11 +113,35 @@ class StudioContractTest {
         assertEquals("night", searchRequest.url.queryParameter("q"))
     }
 
+    @Test fun `every link of every project, and the requests that rename, extend, turn off and back on`() = runBlocking {
+        serve("links_all"); serve("link_updated"); ok(); ok()
+        val all = repo.allLinks()
+        assertEquals("/api/links", server.takeRequest().url.encodedPath)
+        assertEquals(listOf("Label A&R", "Nora"), all.map { it.label })
+        assertTrue(all.first().revoked && !all.first().active)
+        assertEquals("The Wolves - Debut", all.first().project)
+
+        val updated = repo.updateLink(1, "Nora M.", null, neverExpires = true)
+        assertNull(updated.expiresAt)
+        val patch = server.takeRequest()
+        assertEquals("PATCH", patch.method); assertEquals("/api/links/1", patch.url.encodedPath); assertEquals("tok", patch.headers["X-CSRF-Token"])
+        val body = patch.body!!.utf8()
+        assertTrue(""""label":"Nora M."""" in body && """"never_expires":true""" in body && "expires_days" !in body)
+
+        repo.restoreLink(2)
+        val restore = server.takeRequest()
+        assertEquals("POST", restore.method); assertEquals("/api/links/2/restore", restore.url.encodedPath)
+        repo.revokeLink(2)
+        assertEquals("/api/links/2/revoke", server.takeRequest().url.encodedPath)
+    }
+
     @Test fun `links, visitors and deliveries`() = runBlocking {
         serve("links"); serve("visitors"); serve("deliveries"); serve("deliverables")
         val link = repo.links(1).single()
         assertTrue(link.active)
         assertEquals(1, link.visitors)
+        assertEquals("Nora - Night Drive EP", link.project)
+        assertEquals(1L, link.projectId)
         assertEquals("Nora", repo.visitors(1).single().displayName)
         val d = repo.deliveries(1).single()
         assertEquals("opened", d.status)

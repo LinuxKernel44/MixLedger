@@ -63,14 +63,16 @@ sealed interface Route {
     data object Journal : Route
     data object Search : Route
     data object Settings : Route
+    data object Links : Route
 
-    fun encode() = when (this) { is Project -> "project:$id"; is Song -> "song:$id"; Journal -> "journal"; Search -> "search"; Settings -> "settings" }
+    fun encode() = when (this) { is Project -> "project:$id"; is Song -> "song:$id"; Journal -> "journal"; Search -> "search"; Settings -> "settings"; Links -> "links" }
 
     companion object {
         fun decode(s: String): Route? = when {
             s == "journal" -> Journal
             s == "search" -> Search
             s == "settings" -> Settings
+            s == "links" -> Links
             s.startsWith("project:") -> s.removePrefix("project:").toLongOrNull()?.let(::Project)
             s.startsWith("song:") -> s.removePrefix("song:").toLongOrNull()?.let(::Song)
             else -> null

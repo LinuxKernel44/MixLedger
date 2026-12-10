@@ -53,7 +53,13 @@ interface StudioRepository {
 
     suspend fun links(projectId: Long): List<LinkDto>
     suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String
+    /** Every client link of every project, newest first (the Links screen). */
+    suspend fun allLinks(): List<LinkDto>
     suspend fun revokeLink(id: Long)
+    /** Turns a link that was turned off back on; the same URL works again. */
+    suspend fun restoreLink(id: Long)
+    /** Renames a link and/or moves its expiry: [expiresDays] counts from now, [neverExpires] removes the date. `null` leaves a field as it is. */
+    suspend fun updateLink(id: Long, label: String?, expiresDays: Int?, neverExpires: Boolean): LinkDto
     suspend fun deleteLink(id: Long)
     suspend fun visitors(projectId: Long): List<VisitorDto>
     suspend fun deleteVisitor(id: Long)

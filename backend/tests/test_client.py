@@ -2,6 +2,7 @@ import array
 import json
 import os
 import time
+from datetime import timedelta
 
 import pyotp
 import pytest
@@ -10,6 +11,7 @@ from test_sync import FakeDropbox, deleted, entry
 
 from app import auth, db, sync, versions
 from app import dropbox as dbx_mod
+from app.auth import now_iso
 from app.config import Settings
 from app.main import create_app
 
@@ -167,6 +169,49 @@ def test_revoked_and_expired_links_stop_working_immediately(env):
     with db.open_db(settings.db_path) as conn:
         conn.execute("UPDATE client_link SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?", (link2,))
     assert client2.get("/api/client/me").status_code == 401
+
+
+def test_links_can_be_renamed_extended_turned_off_and_back_on(env):
+    app, settings, admin = env
+    client, link_id, token = new_client(app, admin, label="Nora", expires_days=7)
+    assert admin.patch(f"/api/links/{link_id}", json={"label": "  Nora M.  ", "expires_days": 30}).json()["label"] == "Nora M."
+    with db.open_db(settings.db_path) as conn:
+        first = conn.execute("SELECT expires_at FROM client_link WHERE id = ?", (link_id,)).fetchone()[0]
+    assert first > now_iso(timedelta(days=29))
+    assert admin.patch(f"/api/links/{link_id}", json={"never_expires": True}).json()["expires_at"] is None
+    assert admin.patch(f"/api/links/{link_id}", json={"expires_days": 3, "never_expires": True}).status_code == 422
+    assert admin.patch(f"/api/links/{link_id}", json={"label": "   "}).status_code == 422
+    assert admin.patch("/api/links/9999", json={"label": "x"}).status_code == 404
+
+    admin.post(f"/api/links/{link_id}/revoke")
+    assert client.get("/api/client/me").status_code == 401
+    assert admin.post(f"/api/links/{link_id}/restore").status_code == 200
+    again = TestClient(app, base_url=BASE)
+    assert again.get(f"/p/{token}", follow_redirects=False).status_code == 303  # the same URL works again
+    assert admin.post("/api/links/9999/restore").status_code == 404
+
+
+def test_an_expired_link_needs_a_new_expiry_before_it_can_be_turned_on(env):
+    app, settings, admin = env
+    _, link_id, token = new_client(app, admin, label="Short")
+    admin.post(f"/api/links/{link_id}/revoke")
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("UPDATE client_link SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?", (link_id,))
+    assert admin.post(f"/api/links/{link_id}/restore").status_code == 409
+    assert admin.patch(f"/api/links/{link_id}", json={"expires_days": 14}).json()["expired"] is False
+    assert admin.post(f"/api/links/{link_id}/restore").status_code == 200
+    assert TestClient(app, base_url=BASE).get(f"/p/{token}", follow_redirects=False).status_code == 303
+
+
+def test_all_links_are_listed_with_their_project(env):
+    app, settings, admin = env
+    new_client(app, admin, label="Alex")
+    _, second, _ = new_client(app, admin, label="Nora")
+    admin.post(f"/api/links/{second}/revoke")
+    rows = admin.get("/api/links").json()
+    assert [r["label"] for r in rows] == ["Nora", "Alex"] and rows[0]["revoked"] is True
+    assert rows[0]["project"] == "Client" and rows[0]["project_id"] and "/p/" in rows[0]["url"]
+    assert TestClient(app, base_url=BASE).get("/api/links").status_code == 401
 
 
 def test_client_cookie_does_not_open_admin_api(ready):

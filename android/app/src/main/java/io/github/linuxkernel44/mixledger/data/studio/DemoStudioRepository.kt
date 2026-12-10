@@ -53,8 +53,9 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         R(202, 12, "Warm acoustic reference", "Reference - Warm Room.wav", false, 175.0, -11.2),
     )
     private val links = mutableListOf(
-        LinkDto(31, "Nora", "https://demo.mixledger.example/p/demo-link-nora", ago(60 * 24 * 14), ahead(16), lastUsedAt = ago(60 * 5), visitors = 1),
-        LinkDto(32, "Nora's manager", "https://demo.mixledger.example/p/demo-link-manager", ago(60 * 24 * 10), null, lastUsedAt = ago(60 * 24 * 2), visitors = 1),
+        LinkDto(31, "Nora", "https://demo.mixledger.example/p/demo-link-nora", ago(60 * 24 * 14), ahead(16), lastUsedAt = ago(60 * 5), visitors = 1, projectId = 1, project = "Nora - Night Drive EP"),
+        LinkDto(32, "Nora's manager", "https://demo.mixledger.example/p/demo-link-manager", ago(60 * 24 * 10), null, lastUsedAt = ago(60 * 24 * 2), visitors = 1, projectId = 1, project = "Nora - Night Drive EP"),
+        LinkDto(33, "Label A&R", "https://demo.mixledger.example/p/demo-link-label", ago(60 * 24 * 3), ahead(27), projectId = 2, project = "The Wolves - Debut Album"),
     )
     private val visitors = mutableListOf(
         VisitorDto(41, "Nora", ago(60 * 24 * 14), ago(60 * 5), "Nora", 3),
@@ -255,14 +256,34 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
 
     internal fun demoComments(versionId: Long) = versions.first { it.id == versionId }.comments.sortedBy { it.at }
 
-    override suspend fun links(projectId: Long) = if (projectId == 1L) links.toList() else emptyList()
+    override suspend fun links(projectId: Long) = links.filter { it.projectId == projectId }
+    override suspend fun allLinks() = links.toList()
     override suspend fun createLink(projectId: Long, label: String, expiresDays: Int?): String {
         val id = ids.incrementAndGet()
         val url = "https://demo.mixledger.example/p/demo-link-$id"
-        links.add(0, LinkDto(id, label.trim(), url, ago(0), expiresDays?.let { ahead(it.toLong()) }))
+        val name = projects.firstOrNull { it.id == projectId }?.name.orEmpty()
+        links.add(0, LinkDto(id, label.trim(), url, ago(0), expiresDays?.let { ahead(it.toLong()) }, projectId = projectId, project = name))
         return url
     }
     override suspend fun revokeLink(id: Long) { links.replaceAll { if (it.id == id) it.copy(revoked = true) else it } }
+    override suspend fun restoreLink(id: Long) {
+        val link = links.firstOrNull { it.id == id } ?: return
+        require(!link.expired) { "This link has expired. Give it a new expiry first." }
+        links.replaceAll { if (it.id == id) it.copy(revoked = false) else it }
+    }
+    override suspend fun updateLink(id: Long, label: String?, expiresDays: Int?, neverExpires: Boolean): LinkDto {
+        require(!(neverExpires && expiresDays != null)) { "Choose an expiry or never, not both." }
+        require(label == null || label.isNotBlank()) { "The name cannot be empty." }
+        var updated: LinkDto? = null
+        links.replaceAll {
+            if (it.id != id) it else it.copy(
+                label = label?.trim() ?: it.label,
+                expiresAt = when { neverExpires -> null; expiresDays != null -> ahead(expiresDays.toLong()); else -> it.expiresAt },
+                expired = if (neverExpires || expiresDays != null) false else it.expired,
+            ).also { l -> updated = l }
+        }
+        return checkNotNull(updated) { "Link not found." }
+    }
     override suspend fun deleteLink(id: Long) { links.removeAll { it.id == id } }
     override suspend fun visitors(projectId: Long) = if (projectId == 1L) visitors.toList() else emptyList()
     override suspend fun deleteVisitor(id: Long) { visitors.removeAll { it.id == id } }

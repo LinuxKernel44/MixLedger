@@ -284,6 +284,9 @@ data class LinkDto(
     val expired: Boolean = false,
     @SerialName("last_used_at") val lastUsedAt: String? = null,
     val visitors: Int = 0,
+    @SerialName("project_id") val projectId: Long = 0,
+    val project: String = "",
+    @SerialName("project_archived") val projectArchived: Boolean = false,
 ) {
     val active get() = !revoked && !expired
 }
@@ -363,6 +366,11 @@ data class DropboxFolder(val name: String, val path: String)
 @Serializable data class NewItem(val label: String)
 @Serializable data class ItemPatch(val done: Boolean? = null, val label: String? = null)
 @Serializable data class NewLink(val label: String, @SerialName("expires_days") val expiresDays: Int? = null)
+@Serializable data class UpdateLink(
+    val label: String? = null,
+    @SerialName("expires_days") val expiresDays: Int? = null,
+    @SerialName("never_expires") val neverExpires: Boolean = false,
+)
 @Serializable data class PublishBody(val published: Boolean)
 @Serializable data class ResolveBody(val resolved: Boolean)
 @Serializable

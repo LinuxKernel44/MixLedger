@@ -47,10 +47,11 @@ fun LinksSection(projectId: Long) {
 
     Section("Client links") {
         Muted("One private link per person. Clients need no account: they open the link, listen and comment.")
+        MxButton("All client links", { env.push(Route.Links) }, style = MxButtonStyle.Ghost, small = true, icon = MxIcons.Link)
         val list = links.value.orEmpty()
         if (list.isNotEmpty()) FlushCard {
             list.forEachIndexed { i, l ->
-                ListRow(l.label, sub = linkState(l), first = i == 0, trailing = {}, below = { LinkActions(l) })
+                LinkRow(l, first = i == 0)
             }
         }
         MxCard {
@@ -71,20 +72,6 @@ fun LinksSection(projectId: Long) {
                 }
             }, icon = MxIcons.Link)
         }
-    }
-}
-
-@Composable
-private fun LinkActions(l: LinkDto) {
-    val env = LocalStudio.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (l.active) MxButton("Copy link", { env.copy("Client link", l.url); env.toast("Link copied.") }, style = MxButtonStyle.Ghost, small = true)
-        if (l.active) MxButton("Turn off", {
-            env.confirm(Confirm("Turn this link off?", "It stops working immediately. You can create a new one later.", "Turn off") { env.run(block = { env.repo.revokeLink(l.id) }) })
-        }, style = MxButtonStyle.Ghost, small = true)
-        MxButton("Delete", {
-            env.confirm(Confirm("Delete this link?", "This also deletes its visitors' names, comments and approvals. This cannot be undone.", "Delete") { env.run(block = { env.repo.deleteLink(l.id) }) })
-        }, style = MxButtonStyle.Ghost, small = true)
     }
 }
 

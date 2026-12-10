@@ -137,6 +137,7 @@ fun StudioShell(
         Route.Journal -> "Journal"
         Route.Search -> "Search"
         Route.Settings -> "Settings"
+        Route.Links -> "Client links"
         null -> tabs[tab].label
     }
 
@@ -180,6 +181,7 @@ fun StudioShell(
                     is Route.Project -> ProjectScreen(pad, route.id)
                     is Route.Song -> SongScreen(pad, route.id)
                     Route.Journal -> JournalScreen(pad)
+                    Route.Links -> LinksScreen(pad)
                     Route.Search -> SearchScreen(pad)
                     Route.Settings -> actions.settings?.let { StudioSettingsScreen(pad, it, demo, if (demo) null else host, actions.onClearSaved) }
                     null -> when (tab) {
@@ -229,6 +231,7 @@ private fun MoreTab(
         }
         MxCard {
             Eyebrow("Studio")
+            MxButton("Client links", { env.push(Route.Links) }, style = MxButtonStyle.Ghost, icon = MxIcons.Link, fullWidth = true)
             MxButton("Session journal", { env.push(Route.Journal) }, style = MxButtonStyle.Ghost, icon = MxIcons.List, fullWidth = true)
             if (actions.settings != null) MxButton("Settings", { env.push(Route.Settings) }, style = MxButtonStyle.Ghost, icon = MxIcons.Sparkle, fullWidth = true)
         }
