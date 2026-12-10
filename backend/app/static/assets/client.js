@@ -70,7 +70,7 @@
   async function viewSongs() {
     const r = await api("GET", "/api/client/songs");
     const list = r.data || [];
-    const waiting = list.find((s) => s.state === "in_review");
+    const waiting = list.filter((s) => s.state === "in_review");
     const row = (s) => el("a", { class: "songrow", href: `#/song/${s.id}` },
       el("span", { class: "name" }, el("strong", {}, s.name), el("br"), el("span", { class: "meta" }, [versionTag(s), s.sent_at ? `sent ${ago(s.sent_at)}` : ""].filter(Boolean).join(" · "))),
       pill(s.status, s.state));
@@ -79,11 +79,11 @@
         el("span", { class: "eyebrow" }, me.project),
         el("h1", {}, `Hi ${me.name},`, el("br"), el("em", {}, "your mixes are here.")),
         el("p", { class: "lead" }, "Listen, leave a comment at the exact second that matters, and tell your engineer when a mix is right.")),
-      waiting ? el("a", { class: "waiting", href: `#/song/${waiting.id}` },
+      ...waiting.map((w) => el("a", { class: "waiting", href: `#/song/${w.id}` },
         el("div", {}, el("span", { class: "eyebrow accent" }, "Waiting for you"),
-          el("div", { class: "big" }, `${waiting.name} is ready for your review`),
-          el("div", { class: "meta" }, [versionTag(waiting), waiting.sent_at ? `sent ${ago(waiting.sent_at)}` : ""].filter(Boolean).join(" · "))),
-        el("span", { class: "btn" }, "Listen and review")) : null,
+          el("div", { class: "big" }, `${w.name} is ready for your review`),
+          el("div", { class: "meta" }, [versionTag(w), w.sent_at ? `sent ${ago(w.sent_at)}` : ""].filter(Boolean).join(" · "))),
+        el("span", { class: "btn" }, "Listen and review"))),
       el("h2", {}, "Your songs"),
       list.length ? el("div", { class: "card flush" }, list.map(row))
         : el("p", { class: "muted" }, "Nothing has been shared with you yet. Check back soon."),
