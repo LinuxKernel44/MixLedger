@@ -434,6 +434,36 @@ def test_comment_flow_ownership_and_engineer_reply(ready):
     assert client.delete(f"/api/client/comments/{cid}").status_code == 200
 
 
+def test_engineer_answers_a_decision(ready):
+    app, settings, admin, client = ready
+    vid = version_ids(settings, "Song One")[0]
+    with db.open_db(settings.db_path) as conn:
+        song_id = conn.execute("SELECT song_id FROM mix_version WHERE id = ?", (vid,)).fetchone()["song_id"]
+        latest = conn.execute("SELECT id FROM mix_version WHERE song_id = ? ORDER BY version_no DESC", (song_id,)).fetchone()["id"]
+    assert client.post(f"/api/client/songs/{song_id}/request-changes", json={"version_id": latest, "note": "Rounder please"}).status_code == 200
+    versions = admin.get(f"/api/versions/song/{song_id}").json()
+    approval = next(a for v in versions for a in v["approvals"])
+    assert approval["note"] == "Rounder please"
+    version_id = next(v["id"] for v in versions if v["approvals"])
+    r = admin.post("/api/comments", json={"version_id": version_id, "approval_id": approval["id"], "body": "On it, v2 tomorrow"})
+    assert r.status_code == 201
+    # the client reads it as an Engineer comment in the player, the admin list ties it to the decision
+    listed = client.get(f"/api/client/versions/{version_id}/comments").json()
+    assert [(c["author"], c["engineer"], c["body"]) for c in listed] == [("Engineer", True, "On it, v2 tomorrow")]
+    versions = admin.get(f"/api/versions/song/{song_id}").json()
+    assert [c["approval_id"] for v in versions for c in v["comments"]] == [approval["id"]]
+    # wrong decision, or both targets at once, are refused
+    assert admin.post("/api/comments", json={"version_id": version_id, "approval_id": 9999, "body": "x"}).status_code == 404
+    other = next(v["id"] for v in versions if v["id"] != version_id) if len(versions) > 1 else None
+    if other:
+        assert admin.post("/api/comments", json={"version_id": other, "approval_id": approval["id"], "body": "x"}).status_code == 404
+    assert admin.post("/api/comments", json={"version_id": version_id, "approval_id": approval["id"], "parent_id": 1, "body": "x"}).status_code in (404, 422)
+    # the answer goes with the decision it belongs to
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("DELETE FROM approval WHERE id = ?", (approval["id"],))
+        assert conn.execute("SELECT COUNT(*) FROM comment WHERE approval_id IS NOT NULL").fetchone()[0] == 0
+
+
 def test_comment_rate_limit(ready):
     _, settings, _, client = ready
     vid = version_ids(settings, "Song One")[0]

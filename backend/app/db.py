@@ -278,6 +278,11 @@ MIGRATIONS: list[str] = [
     CREATE INDEX idx_client_link_project_project ON client_link_project(project_id);
     INSERT INTO client_link_project(link_id, project_id) SELECT id, project_id FROM client_link;
     """,
+    # 9: the engineer can answer a client's decision (approval note); the answer is a comment tied to that approval
+    """
+    ALTER TABLE comment ADD COLUMN approval_id INTEGER REFERENCES approval(id) ON DELETE CASCADE;
+    CREATE INDEX idx_comment_approval ON comment(approval_id);
+    """,
 ]
 
 

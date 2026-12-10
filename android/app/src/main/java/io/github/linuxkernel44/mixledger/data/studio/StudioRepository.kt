@@ -40,6 +40,8 @@ interface StudioRepository {
     suspend fun versions(songId: Long): List<VersionDto>
     suspend fun publishVersion(versionId: Long, published: Boolean)
     suspend fun reply(versionId: Long, parentId: Long?, at: Double, body: String)
+    /** Answers a client's decision (approval or change request); the client reads it as an Engineer comment in the player. */
+    suspend fun answerDecision(versionId: Long, approvalId: Long, body: String)
     suspend fun resolveComment(commentId: Long, resolved: Boolean)
     suspend fun deleteComment(commentId: Long)
 

@@ -5,6 +5,13 @@ repository is released.
 
 ## Unreleased
 
+### Answer a client's decision (Android 1.3.1 and server)
+- Under each "asked for changes" / "approved" line of a version there is now a **Reply** button (app and web admin). The
+  answer is stored as an Engineer comment tied to that decision, so the client reads it in the player (web and app);
+  it can be deleted from the same place. It is not pushed to the client: they see it the next time they open the song.
+- Server: migration 9 (`comment.approval_id`, deleted with its decision), `POST /api/comments` accepts `approval_id`, the
+  versions list returns approval `id` and comment `approval_id`.
+
 ### Links that open several projects, or all of them (Android 1.3.0 and server)
 - A client link can now open **several projects at once or every project** (including the ones you add later), instead of
   exactly one. The URL never changes when you change what it opens, so a link already sent keeps working. Archived

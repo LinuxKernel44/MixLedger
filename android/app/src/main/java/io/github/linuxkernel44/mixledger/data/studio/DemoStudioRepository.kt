@@ -103,10 +103,10 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         versions += nd
         val gh = V(110, 12, 2, "Glass Houses - v2.wav", null, true, 187.0, -9.1)
         gh.comments += CommentDto(4, "Nora", false, null, 31.0, "The intro guitar is too bright for me.", ago(60 * 3))
-        gh.approvals += ApprovalDto("changes_requested", "Brighter than I expected, otherwise great.", ago(60 * 3), "Nora")
+        gh.approvals += ApprovalDto("changes_requested", "Brighter than I expected, otherwise great.", ago(60 * 3), "Nora", id = 51)
         versions += gh
         val sb = V(120, 13, 1, "Slow Burn - v1.wav", "Approved", true, 241.0, -9.5)
-        sb.approvals += ApprovalDto("approved", "Perfect.", ago(60 * 24 * 6), "Nora")
+        sb.approvals += ApprovalDto("approved", "Perfect.", ago(60 * 24 * 6), "Nora", id = 52)
         versions += sb
         val si = V(130, 23, 1, "Salt and Iron - v1.wav", "First pass", true, 203.0, -10.9)
         versions += si
@@ -214,6 +214,11 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
         val atSeconds = parentId?.let { pid -> v.comments.firstOrNull { it.id == pid }?.at } ?: at
         v.comments += CommentDto(ids.incrementAndGet(), "Engineer", true, parentId, atSeconds, body.trim(), ago(0))
     }
+    override suspend fun answerDecision(versionId: Long, approvalId: Long, body: String) {
+        val v = versions.first { it.id == versionId }
+        require(v.approvals.any { it.id == approvalId }) { "Decision not found." }
+        v.comments += CommentDto(ids.incrementAndGet(), "Engineer", true, null, 0.0, body.trim(), ago(0), approvalId = approvalId)
+    }
     override suspend fun resolveComment(commentId: Long, resolved: Boolean) {
         versions.forEach { v -> val i = v.comments.indexOfFirst { it.id == commentId }; if (i >= 0) v.comments[i] = v.comments[i].copy(resolved = resolved) }
     }
@@ -266,7 +271,7 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
 
     internal fun demoDecide(songId: Long, versionId: Long, kind: String, note: String, author: String) {
         val v = versions.first { it.id == versionId }
-        v.approvals += ApprovalDto(kind, note.trim(), ago(0), author)
+        v.approvals += ApprovalDto(kind, note.trim(), ago(0), author, id = ids.incrementAndGet())
         sng(songId).apply { status = if (kind == "approved") SongStatus.Approved else SongStatus.Revision; changedMin = 0 }
     }
 

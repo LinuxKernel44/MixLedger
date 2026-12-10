@@ -60,7 +60,7 @@ Unauthenticated calls to a protected route answer `401`. This is enforced for ev
 | `POST /api/songs/{id}/versions`, `PATCH/DELETE /api/versions/{id}`, `POST .../publish` | Attach, edit, publish, delete a version |
 | `GET /api/versions/{id}/stream`, `.../peaks` | Temporary playback URL and waveform peaks |
 | `GET/POST /api/songs/{id}/references`, `DELETE /api/references/{id}`, `POST .../publish`, `GET .../stream` | Reference tracks |
-| `POST /api/comments`, `PATCH/DELETE /api/comments/{id}` | Engineer's comments and resolution |
+| `POST /api/comments`, `PATCH/DELETE /api/comments/{id}` | Engineer's comments and resolution. `POST` takes `parent_id` (answer a timed comment) or `approval_id` (answer a client's decision: shown to the client as an Engineer comment at 0:00); the versions list returns each approval's `id` and each comment's `approval_id` |
 
 ## Studio: clients and delivery
 

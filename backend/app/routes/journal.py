@@ -30,14 +30,14 @@ def timeline(conn, limit: int = 100, kind: str | None = None, q: str = "", since
 
     if kind in (None, "comment"):
         rows = conn.execute(
-            f"""SELECT c.created_at AS at, c.author_name, c.is_engineer, c.at_seconds, c.body, c.parent_id,
+            f"""SELECT c.created_at AS at, c.author_name, c.is_engineer, c.at_seconds, c.body, c.parent_id, c.approval_id,
                        s.id AS song_id, s.name AS song, p.id AS project_id, p.name AS project
                 FROM comment c JOIN mix_version v ON v.id = c.version_id JOIN song s ON s.id = v.song_id
                 JOIN project p ON p.id = s.project_id WHERE {live} {time_clause.format(col='c.created_at')}
                 ORDER BY c.created_at DESC LIMIT 400""", args).fetchall()  # nosec B608: only constant fragments are interpolated, values are bound parameters
         add(rows, lambda r: {
             "kind": "comment", "at": r["at"], "who": "You" if r["is_engineer"] else r["author_name"],
-            "text": ("replied on " if r["is_engineer"] else "commented on ") + r["song"] + ("" if r["parent_id"] else f" at {int(r['at_seconds'] // 60)}:{int(r['at_seconds'] % 60):02d}"),
+            "text": ("replied on " if r["is_engineer"] else "commented on ") + r["song"] + ("" if r["parent_id"] or r["approval_id"] else f" at {int(r['at_seconds'] // 60)}:{int(r['at_seconds'] % 60):02d}"),
             "detail": r["body"], "song": r["song"], "song_id": r["song_id"], "project": r["project"], "project_id": r["project_id"]})
     if kind in (None, "decision"):
         rows = conn.execute(

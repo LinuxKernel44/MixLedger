@@ -94,6 +94,8 @@ class StudioContractTest {
         val decided = repo.versions(12).single()
         assertEquals("changes_requested", decided.approvals.single().kind)
         assertEquals("Nora", decided.approvals.single().displayName)
+        assertEquals(7L, decided.approvals.single().id)
+        assertEquals(7L, decided.comments.single().approvalId)
     }
 
     @Test fun `notifications, journal and search`() = runBlocking {
@@ -174,12 +176,13 @@ class StudioContractTest {
     }
 
     @Test fun `changes send the right request with the csrf token`() = runBlocking {
-        repeat(6) { ok() }
+        repeat(7) { ok() }
         repo.setSongStatus(11, SongStatus.Approved)
         repo.setChecklistDone(5, true)
         repo.publishVersion(100, false)
         repo.resolveComment(1, true)
         repo.reply(100, 1, 72.4, "Thanks")
+        repo.answerDecision(100, 7, "On it")
         repo.deleteLink(9)
 
         val status = server.takeRequest()
@@ -195,6 +198,9 @@ class StudioContractTest {
         val reply = server.takeRequest()
         assertEquals("/api/comments", reply.url.encodedPath)
         assertTrue(reply.body!!.utf8().contains(""""version_id":100""") && reply.body!!.utf8().contains(""""parent_id":1"""))
+        val answer = server.takeRequest()
+        assertEquals("/api/comments", answer.url.encodedPath)
+        assertTrue(answer.body!!.utf8().contains(""""approval_id":7""") && !answer.body!!.utf8().contains("parent_id"))
         val del = server.takeRequest()
         assertEquals("DELETE", del.method); assertEquals("/api/links/9", del.url.encodedPath); assertEquals("tok", del.headers["X-CSRF-Token"])
     }

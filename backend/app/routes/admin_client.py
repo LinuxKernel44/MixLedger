@@ -258,7 +258,7 @@ def song_versions(song_id: int, admin: dict = Depends(require_admin), settings: 
         for v in conn.execute("SELECT * FROM mix_version WHERE song_id = ? ORDER BY version_no, id", (song_id,)):
             comments = conn.execute("SELECT * FROM comment WHERE version_id = ? ORDER BY at_seconds, id", (v["id"],)).fetchall()
             approvals = conn.execute(
-                """SELECT a.kind, a.note, a.at, vis.display_name FROM approval a
+                """SELECT a.id, a.kind, a.note, a.at, vis.display_name FROM approval a
                    JOIN visitor vis ON vis.id = a.visitor_id WHERE a.version_id = ? ORDER BY a.at""",
                 (v["id"],),
             ).fetchall()
@@ -279,7 +279,7 @@ def song_versions(song_id: int, admin: dict = Depends(require_admin), settings: 
                     "waveform": "ready" if v["peaks_json"] else ("failed" if v["peaks_attempts"] >= versions.MAX_ATTEMPTS else "pending"),
                     "comments": [
                         {
-                            "id": c["id"], "author": c["author_name"], "engineer": bool(c["is_engineer"]), "parent_id": c["parent_id"],
+                            "id": c["id"], "author": c["author_name"], "engineer": bool(c["is_engineer"]), "parent_id": c["parent_id"], "approval_id": c["approval_id"],
                             "at": c["at_seconds"], "body": c["body"], "created_at": c["created_at"], "resolved": c["resolved_at"] is not None,
                         }
                         for c in comments
@@ -325,6 +325,7 @@ def publish(version_id: int, body: PublishBody, admin: dict = Depends(require_ad
 class Reply(BaseModel):
     version_id: int
     parent_id: int | None = None
+    approval_id: int | None = None  # answers a client's decision (approval or change request) instead of a timed comment
     at: float = Field(0, ge=0, le=86400)
     body: str = Field(min_length=1, max_length=2000)
 
@@ -340,9 +341,17 @@ def engineer_comment(body: Reply, admin: dict = Depends(require_admin), settings
             if not parent or parent["version_id"] != body.version_id:
                 raise HTTPException(404, "Comment not found.")
             at = parent["at_seconds"]
+        if body.approval_id is not None:
+            if body.parent_id is not None:
+                raise HTTPException(422, "Answer either a comment or a decision, not both.")
+            if not conn.execute(
+                "SELECT 1 FROM approval WHERE id = ? AND version_id = ?", (body.approval_id, body.version_id)
+            ).fetchone():
+                raise HTTPException(404, "Decision not found.")
+            at = 0
         cur = conn.execute(
-            "INSERT INTO comment(version_id, visitor_id, author_name, is_engineer, parent_id, at_seconds, body) VALUES (?,?,?,?,?,?,?)",
-            (body.version_id, None, "Engineer", 1, body.parent_id, at, body.body.strip()),
+            "INSERT INTO comment(version_id, visitor_id, author_name, is_engineer, parent_id, approval_id, at_seconds, body) VALUES (?,?,?,?,?,?,?,?)",
+            (body.version_id, None, "Engineer", 1, body.parent_id, body.approval_id, at, body.body.strip()),
         )
     return {"id": cur.lastrowid}
 

@@ -439,7 +439,7 @@
       }));
     } }, "Attach a mix from Dropbox");
     const nodes = data.length ? data.map((v) => {
-      const top = v.comments.filter((c) => !c.parent_id);
+      const top = v.comments.filter((c) => !c.parent_id && !c.approval_id);
       const thread = (c) => el("div", { class: `cmt ${c.parent_id ? "reply" : ""} ${c.resolved ? "resolved" : ""}` },
         el("div", { class: "head" }, c.parent_id ? null : el("span", {}, fmt(c.at)), el("strong", {}, c.author), el("span", {}, ago(c.created_at)),
           c.parent_id ? null : el("button", { class: "ghost small", onclick: async () => { await api("PATCH", `/api/comments/${c.id}`, { resolved: !c.resolved }); loadVersions(songId, box); } }, c.resolved ? "Reopen" : "Mark done"),
@@ -450,6 +450,13 @@
         return el("div", { class: "row" }, input, el("button", { class: "ghost small", onclick: async () => {
           if (!input.value.trim()) return;
           await api("POST", "/api/comments", { version_id: v.id, parent_id: c.id, body: input.value }); loadVersions(songId, box);
+        } }, "Reply"));
+      };
+      const answerDecision = (a) => {
+        const input = el("input", { placeholder: "Reply to " + a.display_name + "…", maxlength: "2000" });
+        return el("div", { class: "row" }, input, el("button", { class: "ghost small", onclick: async () => {
+          if (!input.value.trim()) return;
+          await api("POST", "/api/comments", { version_id: v.id, approval_id: a.id, body: input.value }); loadVersions(songId, box);
         } }, "Reply"));
       };
       const label = el("input", { value: v.label, maxlength: "80", placeholder: "Label (e.g. Brighter vocal)", "aria-label": "Version label" });
@@ -475,7 +482,10 @@
             await api("DELETE", `/api/versions/${v.id}`); loadVersions(songId, box);
           } }, "Remove") : null),
         el("div", { class: "row" }, label), note,
-        v.approvals.map((a) => el("p", { class: "meta" }, `${a.kind === "approved" ? "✔ Approved" : "↩ Changes requested"} by ${a.display_name} · ${ago(a.at)}${a.note ? ` — ${a.note}` : ""}`)),
+        v.approvals.flatMap((a) => [
+          el("p", { class: "meta" }, `${a.kind === "approved" ? "✔ Approved" : "↩ Changes requested"} by ${a.display_name} · ${ago(a.at)}${a.note ? ` — ${a.note}` : ""}`),
+          ...v.comments.filter((x) => x.approval_id === a.id).map(thread),
+          answerDecision(a)]),
         top.length ? top.flatMap((c) => [thread(c), ...v.comments.filter((x) => x.parent_id === c.id).map(thread), reply(c)]) : [el("p", { class: "meta" }, "No feedback yet.")]);
     }) : [el("p", { class: "muted" }, "No mixes detected. Put exports in a “Mixes” folder inside the song folder, named like SongName_v1.wav, or attach one from Dropbox.")];
     box.replaceChildren(...nodes, el("div", { class: "row" }, attachBtn), attach);

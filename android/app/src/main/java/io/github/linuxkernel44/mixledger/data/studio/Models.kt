@@ -214,6 +214,8 @@ data class CommentDto(
     val mine: Boolean = false,
     /** Written on this device while offline and not sent yet. Never comes from the server. */
     val pending: Boolean = false,
+    /** Studio view only: this is the engineer's answer to a client's decision (see [ApprovalDto]). */
+    @SerialName("approval_id") val approvalId: Long? = null,
 )
 
 @Serializable
@@ -222,6 +224,7 @@ data class ApprovalDto(
     val note: String = "",
     val at: String? = null,
     @SerialName("display_name") val displayName: String = "",
+    val id: Long = 0,
 )
 
 // ---- notifications, journal, search ------------------------------------------------------------------------------
@@ -396,6 +399,7 @@ data class Reply(
     @SerialName("parent_id") val parentId: Long? = null,
     val at: Double = 0.0,
     val body: String,
+    @SerialName("approval_id") val approvalId: Long? = null,
 )
 
 @Serializable data class NewDeliveryItem(@SerialName("version_id") val versionId: Long? = null, @SerialName("file_id") val fileId: Long? = null)

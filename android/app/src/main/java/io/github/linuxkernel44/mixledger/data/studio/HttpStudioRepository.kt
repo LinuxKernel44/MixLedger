@@ -73,6 +73,9 @@ class HttpStudioRepository(
     override suspend fun reply(versionId: Long, parentId: Long?, at: Double, body: String) {
         api.post("api/comments", Reply(versionId, parentId, at, body), Reply.serializer(), IdResponse.serializer())
     }
+    override suspend fun answerDecision(versionId: Long, approvalId: Long, body: String) {
+        api.post("api/comments", Reply(versionId, approvalId = approvalId, body = body), Reply.serializer(), IdResponse.serializer())
+    }
     override suspend fun resolveComment(commentId: Long, resolved: Boolean) {
         api.patch("api/comments/$commentId", ResolveBody(resolved), ResolveBody.serializer(), AckResponse.serializer())
     }

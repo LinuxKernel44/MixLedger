@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.linuxkernel44.mixledger.data.studio.ApprovalDto
 import io.github.linuxkernel44.mixledger.data.studio.CommentDto
 import io.github.linuxkernel44.mixledger.data.studio.SongDetail
 import io.github.linuxkernel44.mixledger.data.studio.SongStatus
@@ -151,12 +152,7 @@ private fun VersionCard(song: SongDetail, v: VersionDto) {
         }
         Muted(listOfNotNull(v.file, sizeLabel(v.size).ifEmpty { null }, v.duration?.let { clock(it) }, v.lufs?.let { "${it} LUFS" }).joinToString(" · "))
         if (!v.available) MxText("This file is no longer in Dropbox.", color = c.accent, style = MixTheme.type.meta)
-        v.approvals.forEach { a ->
-            MxText(
-                "${a.displayName} " + (if (a.kind == "approved") "approved this mix" else "asked for changes") + (a.note.takeIf { it.isNotBlank() }?.let { ": “$it”" } ?: ""),
-                color = if (a.kind == "approved") c.goodInk else c.accentInk, style = MixTheme.type.meta,
-            )
-        }
+        v.approvals.forEach { a -> DecisionAnswer(v, a, v.comments.filter { it.approvalId == a.id }) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (v.available) MxButton("Listen", { env.play(song.id, song.name, song.project.name, v.id) }, small = true, icon = MxIcons.Play)
             if (v.available) MxButton(
@@ -168,11 +164,46 @@ private fun VersionCard(song: SongDetail, v: VersionDto) {
                 env.confirm(Confirm("Remove v${v.versionNo}?", "Its comments are removed too. The file stays in Dropbox.", "Remove") { env.run(block = { env.repo.deleteVersion(v.id) }) })
             }, style = MxButtonStyle.Ghost, small = true)
         }
-        val roots = v.comments.filter { it.parentId == null }
+        val roots = v.comments.filter { it.parentId == null && it.approvalId == null }
         if (roots.isNotEmpty()) {
             Eyebrow("Comments")
             roots.forEach { root -> CommentThread(v, root, v.comments.filter { it.parentId == root.id }) }
         }
+    }
+}
+
+/** A client's decision with its note, your answers to it, and a way to answer (the client reads it in the player). */
+@Composable
+private fun DecisionAnswer(v: VersionDto, a: ApprovalDto, answers: List<CommentDto>) {
+    val env = LocalStudio.current
+    val c = MixTheme.colors
+    var replying by rememberSaveable(a.id) { mutableStateOf(false) }
+    var text by rememberSaveable(a.id) { mutableStateOf("") }
+    MxText(
+        "${a.displayName} " + (if (a.kind == "approved") "approved this mix" else "asked for changes") + (a.note.takeIf { it.isNotBlank() }?.let { ": “$it”" } ?: ""),
+        color = if (a.kind == "approved") c.goodInk else c.accentInk, style = MixTheme.type.meta,
+    )
+    answers.forEach { r ->
+        androidx.compose.foundation.layout.Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MxText("You: " + r.body, style = MixTheme.type.meta, color = c.body)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MxButton("Delete", {
+                    env.confirm(Confirm("Delete this reply?", "${a.displayName} will no longer see it.", "Delete") { env.run(block = { env.repo.deleteComment(r.id) }) })
+                }, style = MxButtonStyle.Ghost, small = true)
+            }
+        }
+    }
+    if (a.id > 0) {
+        if (replying) {
+            MxTextField(text, { text = it.take(2000) }, placeholder = "Reply to ${a.displayName}", singleLine = false, minLines = 2)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MxButton("Send reply", {
+                    val body = text.trim()
+                    if (body.isNotEmpty()) env.run(success = "Reply sent. ${a.displayName} sees it in the player.", block = { env.repo.answerDecision(v.id, a.id, body) }, after = { text = ""; replying = false })
+                }, small = true, enabled = text.isNotBlank())
+                MxButton("Cancel", { replying = false }, style = MxButtonStyle.Ghost, small = true)
+            }
+        } else MxButton("Reply", { replying = true }, style = MxButtonStyle.Ghost, small = true)
     }
 }
 

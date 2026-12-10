@@ -37,6 +37,14 @@ class DemoStudioRepositoryTest {
         assertEquals("in_review", repo.song(12).status)
     }
 
+    @Test fun `a client's decision can be answered and the client reads the answer`() = runBlocking {
+        val v = repo.versions(12).last()
+        val decision = v.approvals.single()
+        repo.answerDecision(v.id, decision.id, " Rounder in v3 ")
+        val answer = repo.versions(12).last().comments.last { it.engineer }
+        assertEquals(decision.id, answer.approvalId); assertEquals("Rounder in v3", answer.body); assertEquals(0.0, answer.at, 0.0)
+    }
+
     @Test fun `replies keep the time of the comment they answer`() = runBlocking {
         val v = repo.versions(11).last()
         val root = v.comments.first { !it.engineer && it.parentId == null }
