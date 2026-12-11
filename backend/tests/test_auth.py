@@ -1,6 +1,7 @@
 import base64
 import os
 import time
+from datetime import timedelta
 
 import pyotp
 import pytest
@@ -114,3 +115,58 @@ def test_path_traversal_blocked(env):
     client, *_ = env
     res = client.get("/..%2f..%2fetc/passwd")
     assert "root:" not in res.text
+
+
+def _session_row(settings):
+    with db.open_db(settings.db_path) as conn:
+        return conn.execute("SELECT created_at, expires_at FROM session").fetchone()
+
+
+def _set_session(settings, created_days_ago, expires_in_hours):
+    with db.open_db(settings.db_path) as conn:
+        conn.execute(
+            "UPDATE session SET created_at = ?, expires_at = ?",
+            (auth.now_iso(-timedelta(days=created_days_ago)), auth.now_iso(timedelta(hours=expires_in_hours))),
+        )
+
+
+def test_sign_in_is_remembered_and_slides_with_use(env):
+    client, settings, secret, _ = env
+    res = login(client, totp_now(secret))
+    assert "Max-Age=7776000" in res.headers["set-cookie"]  # the cookie lasts as long as a session can (90 days)
+    first = _session_row(settings)["expires_at"]
+    assert first > auth.now_iso(timedelta(days=29))  # about 30 days of inactivity, not 12 hours
+
+    # Used again 20 days later (end is 10 days away): the end moves back to 30 days from now.
+    _set_session(settings, created_days_ago=20, expires_in_hours=240)
+    assert client.get("/api/auth/me").status_code == 200
+    assert _session_row(settings)["expires_at"] > auth.now_iso(timedelta(days=29))
+
+
+def test_session_never_outlives_its_maximum_age(env):
+    client, settings, secret, _ = env
+    login(client, totp_now(secret))
+    _set_session(settings, created_days_ago=89, expires_in_hours=2)
+    assert client.get("/api/auth/me").status_code == 200
+    row = _session_row(settings)
+    assert row["expires_at"] <= auth.now_iso(timedelta(days=1, minutes=1))  # capped at 90 days after sign-in
+    _set_session(settings, created_days_ago=91, expires_in_hours=-1)
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_idle_session_ends(env):
+    client, settings, secret, _ = env
+    login(client, totp_now(secret))
+    _set_session(settings, created_days_ago=31, expires_in_hours=-2)  # not used for 30 days
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_session_days_come_from_the_environment(monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.setenv("MIXLEDGER_MASTER_KEY", base64.urlsafe_b64encode(os.urandom(32)).decode())
+    monkeypatch.setenv("MIXLEDGER_SESSION_IDLE_DAYS", "7")
+    assert load_settings().session_idle_days == 7
+    monkeypatch.setenv("MIXLEDGER_SESSION_IDLE_DAYS", "forever")
+    with pytest.raises(RuntimeError):
+        load_settings()

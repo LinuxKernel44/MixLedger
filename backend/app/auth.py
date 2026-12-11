@@ -117,7 +117,7 @@ def login(
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     conn.execute(
         "INSERT INTO session(token_hash, admin_id, csrf_token, created_at, expires_at) VALUES (?,?,?,?,?)",
-        (sha256(token), admin["id"], csrf, now_iso(), now_iso(timedelta(hours=settings.session_hours))),
+        (sha256(token), admin["id"], csrf, now_iso(), now_iso(_idle(settings))),
     )
     conn.execute("INSERT INTO audit_log(actor, action) VALUES (?, 'login.ok')", (username,))
     return token, csrf
@@ -148,15 +148,37 @@ def _verify_second_factor(conn: sqlite3.Connection, settings: Settings, admin: s
     return False
 
 
+def _idle(settings: Settings) -> timedelta:
+    return timedelta(days=min(settings.session_idle_days, settings.session_max_days))
+
+
+def cookie_max_age(settings: Settings) -> int:
+    """The browser (and the Android app) keeps the cookie as long as a session can live; the server decides when it ends."""
+    return settings.session_max_days * 86400
+
+
 def get_session(conn: sqlite3.Connection, token: str | None) -> sqlite3.Row | None:
     if not token:
         return None
     return conn.execute(
-        """SELECT s.token_hash, s.csrf_token, a.id AS admin_id, a.username
+        """SELECT s.token_hash, s.csrf_token, s.created_at, s.expires_at, a.id AS admin_id, a.username
            FROM session s JOIN admin a ON a.id = s.admin_id
            WHERE s.token_hash = ? AND s.expires_at > ?""",
         (sha256(token), now_iso()),
     ).fetchone()
+
+
+def slide_session(conn: sqlite3.Connection, settings: Settings, session: sqlite3.Row) -> None:
+    """Stay signed in while you keep using it: each use pushes the end back, never past the maximum age.
+
+    Written at most about twice a day (only when the end moves by 12 h or more), not on every request.
+    """
+    created = datetime.strptime(session["created_at"], "%Y-%m-%dT%H:%M:%SZ")
+    limit = (created + timedelta(days=settings.session_max_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    target = min(now_iso(_idle(settings)), limit)
+    gain = datetime.strptime(target, "%Y-%m-%dT%H:%M:%SZ") - datetime.strptime(session["expires_at"], "%Y-%m-%dT%H:%M:%SZ")
+    if gain >= timedelta(hours=12):
+        conn.execute("UPDATE session SET expires_at = ? WHERE token_hash = ?", (target, session["token_hash"]))
 
 
 def logout(conn: sqlite3.Connection, token: str | None) -> None:

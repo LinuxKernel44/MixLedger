@@ -43,6 +43,8 @@ def require_admin(request: Request, settings: Settings = Depends(get_settings)) 
     token = request.cookies.get(auth.SESSION_COOKIE)
     with db.open_db(settings.db_path) as conn:
         session = auth.get_session(conn, token)
+        if session:
+            auth.slide_session(conn, settings, session)
     if not session:
         raise HTTPException(401, "Not signed in.")
     if request.method not in SAFE_METHODS:
@@ -72,7 +74,7 @@ def login(body: LoginBody, request: Request, response: Response, settings: Setti
     response.set_cookie(
         auth.SESSION_COOKIE,
         token,
-        max_age=settings.session_hours * 3600,
+        max_age=auth.cookie_max_age(settings),
         httponly=True,
         secure=settings.cookie_secure,
         samesite="lax",

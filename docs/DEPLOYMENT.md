@@ -50,6 +50,15 @@ SHA-256 fingerprint(s) of the key the APK is signed with (comma-separated, `AA:B
 MIXLEDGER_ANDROID_CERT_SHA256=AA:BB:...
 ```
 
+**Optional, how long you stay signed in:** the admin session slides, so you stay signed in on the site and in the
+Android app while you use them. It ends after 30 idle days, and 90 days after sign-in at the latest (then password and
+authenticator code are asked again). Change it with:
+
+```ini
+MIXLEDGER_SESSION_IDLE_DAYS=30
+MIXLEDGER_SESSION_MAX_DAYS=90
+```
+
 ## 4. Install the app
 
 ```bash

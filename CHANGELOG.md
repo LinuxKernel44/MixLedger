@@ -5,6 +5,13 @@ repository is released.
 
 ## Unreleased
 
+### Stay signed in (site and Android app)
+- The admin session used to end 12 hours after sign-in, so password and authenticator code were asked again every day.
+  It now slides: each use pushes the end back, it ends after 30 idle days, and 90 days after sign-in at the latest.
+  The cookie lasts 90 days, so the Android app, which keeps it encrypted on the device, stays signed in too. Signing out
+  still ends the session at once. `MIXLEDGER_SESSION_IDLE_DAYS` / `MIXLEDGER_SESSION_MAX_DAYS` change the two limits.
+  The session end is only written about twice a day, not on every request.
+
 ### Answer a client's decision (Android 1.3.1 and server)
 - Under each "asked for changes" / "approved" line of a version there is now a **Reply** button (app and web admin). The
   answer is stored as an Engineer comment tied to that decision, so the client reads it in the player (web and app);

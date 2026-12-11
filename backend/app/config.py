@@ -18,7 +18,9 @@ class Settings:
     dropbox_app_key: str = ""
     dropbox_app_secret: str = ""
     sync_interval_seconds: int = 300
-    session_hours: int = 12
+    # Admin sign-in is remembered: a session ends after this many idle days, or this many days after sign-in at the latest.
+    session_idle_days: int = 30
+    session_max_days: int = 90
     login_ip_limit: int = 10  # failed attempts per IP per window
     login_user_limit: int = 5  # failed attempts per username per window
     login_window_minutes: int = 15
@@ -48,6 +50,15 @@ def parse_fingerprints(raw: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _days(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    if not raw.isdigit() or not 1 <= int(raw) <= 365:
+        raise RuntimeError(f"{name} must be a number of days between 1 and 365")
+    return int(raw)
+
+
 def load_settings() -> Settings:
     raw_key = os.environ.get("MIXLEDGER_MASTER_KEY", "")
     try:
@@ -64,4 +75,6 @@ def load_settings() -> Settings:
         dropbox_app_key=os.environ.get("MIXLEDGER_DROPBOX_APP_KEY", ""),
         dropbox_app_secret=os.environ.get("MIXLEDGER_DROPBOX_APP_SECRET", ""),
         android_cert_sha256=parse_fingerprints(os.environ.get("MIXLEDGER_ANDROID_CERT_SHA256", "")),
+        session_idle_days=_days("MIXLEDGER_SESSION_IDLE_DAYS", 30),
+        session_max_days=_days("MIXLEDGER_SESSION_MAX_DAYS", 90),
     )
