@@ -8,7 +8,7 @@
     "screenshots": "node readme-shots.js"
   },
   "devDependencies": {
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.0.1",
     "playwright": "^1.65.2"
   }
 }
