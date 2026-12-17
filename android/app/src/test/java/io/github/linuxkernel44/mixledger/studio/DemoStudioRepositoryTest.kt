@@ -134,6 +134,10 @@ class DemoStudioRepositoryTest {
         assertTrue(repo.journal("decision", "").all { it.kind == "decision" })
         assertTrue(repo.journal(null, "glass").isNotEmpty())
         assertEquals(2, repo.notifications().unread)
+        val one = repo.notifications().items.first { it.unread }
+        repo.markNotificationRead(one.id)
+        assertEquals(1, repo.notifications().unread)
+        assertFalse(repo.notifications().items.first { it.id == one.id }.unread)
         repo.markNotificationsRead()
         assertEquals(0, repo.notifications().unread)
     }

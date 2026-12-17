@@ -116,6 +116,7 @@ class HttpStudioRepository(
 
     override suspend fun notifications() = api.get("api/notifications", NotificationsDto.serializer())
     override suspend fun markNotificationsRead() { postEmpty("api/notifications/read") }
+    override suspend fun markNotificationRead(id: Long) { postEmpty("api/notifications/$id/read") }
     override suspend fun journal(kind: String?, query: String): List<JournalEvent> {
         val params = buildList { if (kind != null) add("kind=${q(kind)}"); if (query.isNotBlank()) add("q=${q(query.trim())}"); add("limit=150") }
         return api.get("api/journal?" + params.joinToString("&"), ListSerializer(JournalEvent.serializer()))

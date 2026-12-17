@@ -256,6 +256,16 @@ def list_notifications(
     return {"unread": unread, "items": [dict(r) for r in rows]}
 
 
+@notifications_router.post("/{notification_id}/read")
+def read_notification(notification_id: int, admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    """Marks one notification as read (opening it from the list does this)."""
+    with db.open_db(settings.db_path) as conn:
+        cur = conn.execute("UPDATE notification SET read_at = COALESCE(read_at, ?) WHERE id = ?", (now_iso(), notification_id))
+    if not cur.rowcount:
+        raise HTTPException(404, "Notification not found.")
+    return {"ok": True}
+
+
 @notifications_router.post("/read")
 def read_notifications(admin: dict = Depends(require_admin), settings: Settings = Depends(get_settings)):
     with db.open_db(settings.db_path) as conn:

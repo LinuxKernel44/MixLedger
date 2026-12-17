@@ -355,6 +355,13 @@ def _decide(song_id: int, body: DecisionBody, ctx: dict, settings: Settings, kin
             "UPDATE song SET status = ?, status_changed_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ?",
             (new_status, song_id),
         )
+        if kind == "approved":
+            # The song is settled: what was waiting on it (earlier change requests, a lone comment) is no longer news.
+            conn.execute(
+                """UPDATE notification SET read_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+                   WHERE read_at IS NULL AND song_id = ? AND (kind IN ('approved','changes_requested') OR (kind = 'comment' AND count = 1))""",
+                (song_id,),
+            )
         verb = "approved" if kind == "approved" else "requested changes on"
         songs.notify(
             conn, kind, f"{ctx['display_name']} {verb} {s['name']}", f"Version {v['version_no']}" + (f": {body.note.strip()}" if body.note.strip() else ""),

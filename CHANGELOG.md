@@ -5,6 +5,13 @@ repository is released.
 
 ## Unreleased
 
+### Notifications are read when you open them, and when the song is approved (Android 1.3.2 and server)
+- The red dot on a notification used to go away only with "Mark all as read", a button at the bottom of the list.
+  Opening a notification (app or web) now reads that one, and "Mark all as read" sits at the top.
+- When a client **approves** a song, that song's earlier unread notifications (change requests, a lone comment) are marked
+  read, because they are settled. The approval notification itself stays unread until you open it.
+- Server: `POST /api/notifications/{id}/read`.
+
 ### Stay signed in (site and Android app)
 - The admin session used to end 12 hours after sign-in, so password and authenticator code were asked again every day.
   It now slides: each use pushes the end back, it ends after 30 idle days, and 90 days after sign-in at the latest.

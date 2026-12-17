@@ -557,7 +557,7 @@
     setView(
       el("header", { class: "pagehead" }, el("div", {}, el("span", { class: "eyebrow" }, data.unread ? `${data.unread} unread` : "All caught up"), el("h1", {}, "Notifications")),
         data.unread ? el("button", { class: "ghost small", onclick: async () => { await api("POST", "/api/notifications/read"); viewNotifications(); refreshBadge(); } }, "Mark all as read") : null),
-      el("ul", { class: "list" }, data.items.length ? data.items.map((n) => el("li", { class: n.unread ? "unseen" : "" },
+      el("ul", { class: "list" }, data.items.length ? data.items.map((n) => el("li", { class: n.unread ? "unseen" : "", onclick: n.unread ? async (e) => { e.currentTarget.classList.remove("unseen"); await api("POST", `/api/notifications/${n.id}/read`); refreshBadge(); } : null },
         el("span", { class: "name" }, target(n) ? link(target(n), el("strong", {}, n.title)) : el("strong", {}, n.title), n.body ? el("br") : null, el("span", { class: "meta" }, n.body)),
         el("span", { class: "meta" }, ago(n.created_at)))) : [el("li", {}, el("span", { class: "muted" }, "No notifications."))]),
     );

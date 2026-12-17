@@ -483,6 +483,10 @@ def test_approval_applies_to_latest_version_only_and_updates_status(ready):
     assert admin.get(f"/api/songs/{sid}").json()["status"] == "approved"
     titles = [n["title"] for n in admin.get("/api/notifications").json()["items"]]
     assert any("approved Song One" in t for t in titles) and any("requested changes on Song One" in t for t in titles)
+    # Approving settles the song: its earlier change request is read, the approval itself is still news.
+    unread = {n["title"]: n["unread"] for n in admin.get("/api/notifications").json()["items"]}
+    assert not unread[next(t for t in titles if "requested changes on Song One" in t)]
+    assert unread[next(t for t in titles if "approved Song One" in t)]
     # Publishing again sends the song back to review.
     admin.post(f"/api/versions/{v2}/publish", json={"published": True})
     assert admin.get(f"/api/songs/{sid}").json()["status"] == "in_review"

@@ -82,6 +82,7 @@ interface StudioRepository {
 
     suspend fun notifications(): NotificationsDto
     suspend fun markNotificationsRead()
+    suspend fun markNotificationRead(id: Long)
     suspend fun journal(kind: String?, query: String): List<JournalEvent>
     suspend fun search(query: String): List<SearchHit>
 

@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.linuxkernel44.mixledger"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.3.1"
+        versionCode = 8
+        versionName = "1.3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLinkHost"] = appLinkHost
         buildConfigField("String", "APP_LINK_HOST", "\"$appLinkHost\"")

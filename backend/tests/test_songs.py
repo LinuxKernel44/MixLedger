@@ -148,6 +148,24 @@ def test_unread_notifications_flow_and_template(env):
     assert client.put("/api/settings/checklist-template", json={"items": ["A", " ", "B"]}).json()["items"] == ["A", "B"]
 
 
+def test_a_notification_can_be_read_on_its_own(env):
+    client, settings = env
+    run_sync(settings, FakeDropbox(FULL, [[entry("/Client/Song Two/more.wav")]]))
+    run_sync(settings, FakeDropbox(FULL, [[entry("/Client/Song Two/more.wav")]]))
+    with db.open_db(settings.db_path) as conn:
+        conn.execute("INSERT INTO notification(kind, title, body) VALUES ('comment', 'Nora left a comment', '')")
+    items = client.get("/api/notifications").json()["items"]
+    assert len(items) >= 2 and all(i["unread"] for i in items)
+    first, second = items[0]["id"], items[1]["id"]
+    assert client.post(f"/api/notifications/{first}/read").status_code == 200
+    after = {i["id"]: i["unread"] for i in client.get("/api/notifications").json()["items"]}
+    assert after[first] == 0 and after[second] == 1  # only that one
+    assert client.post(f"/api/notifications/{first}/read").status_code == 200  # reading twice is fine
+    assert client.post("/api/notifications/99999/read").status_code == 404
+    anon = TestClient(create_app(settings), base_url="https://mixledger.test")
+    assert anon.post(f"/api/notifications/{second}/read").status_code == 401
+
+
 def test_phase2_requires_admin(env):
     _, settings = env
     anon = TestClient(create_app(settings), base_url="https://mixledger.test")

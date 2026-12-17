@@ -176,13 +176,14 @@ class StudioContractTest {
     }
 
     @Test fun `changes send the right request with the csrf token`() = runBlocking {
-        repeat(7) { ok() }
+        repeat(8) { ok() }
         repo.setSongStatus(11, SongStatus.Approved)
         repo.setChecklistDone(5, true)
         repo.publishVersion(100, false)
         repo.resolveComment(1, true)
         repo.reply(100, 1, 72.4, "Thanks")
         repo.answerDecision(100, 7, "On it")
+        repo.markNotificationRead(5)
         repo.deleteLink(9)
 
         val status = server.takeRequest()
@@ -201,6 +202,8 @@ class StudioContractTest {
         val answer = server.takeRequest()
         assertEquals("/api/comments", answer.url.encodedPath)
         assertTrue(answer.body!!.utf8().contains(""""approval_id":7""") && !answer.body!!.utf8().contains("parent_id"))
+        val read = server.takeRequest()
+        assertEquals("POST", read.method); assertEquals("/api/notifications/5/read", read.url.encodedPath)
         val del = server.takeRequest()
         assertEquals("DELETE", del.method); assertEquals("/api/links/9", del.url.encodedPath); assertEquals("tok", del.headers["X-CSRF-Token"])
     }

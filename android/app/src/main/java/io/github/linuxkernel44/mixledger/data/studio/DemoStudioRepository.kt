@@ -346,6 +346,7 @@ class DemoStudioRepository(private val clock: () -> Instant = Instant::now) : St
 
     override suspend fun notifications() = NotificationsDto(notifications.count { it.unread }, notifications.toList())
     override suspend fun markNotificationsRead() { notifications.replaceAll { it.copy(unread = false) } }
+    override suspend fun markNotificationRead(id: Long) { notifications.replaceAll { if (it.id == id) it.copy(unread = false) else it } }
 
     override suspend fun journal(kind: String?, query: String): List<JournalEvent> {
         val all = listOf(
